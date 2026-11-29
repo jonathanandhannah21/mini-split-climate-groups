@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.helpers.storage import Store
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
@@ -134,8 +135,12 @@ async def setup_group(
     living_state: str = "off",
     bedroom_state: str = "off",
     entry: MockConfigEntry | None = None,
+    fresh: bool = False,
 ) -> MockConfigEntry:
-    """Create room temps and unit states, then set up the group."""
+    """Create room temps and unit states, then set up the group.
+
+    `fresh=True` sets the group up with no saved settings (first start).
+    """
     for unit, state in (
         ("climate.living_room_unit", living_state),
         ("climate.bedroom_unit", bedroom_state),
@@ -147,6 +152,11 @@ async def setup_group(
     units.room("sensor.bedroom_temp", bedroom)
     entry = entry or make_entry()
     entry.add_to_hass(hass)
+    if not fresh:
+        # A group the user has already taken control of.
+        await Store(hass, 1, f"{DOMAIN}_store.{entry.entry_id}").async_save(
+            {"standby": False, "automation": True}
+        )
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     return entry

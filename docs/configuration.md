@@ -28,6 +28,24 @@ Each group creates two entities:
 | `climate.<group>` | The group. State is `heat` or `cool` (the group mode), or `off` when automation is off and every unit is off. Setting heat/cool chooses the mode by hand (and turns automation off). Setting off turns everything off. Turning it on hands control back to automation. |
 | `switch.<group>_automation` | Automation on/off. Use it in automations, for example "turn automation off while the windows are open". |
 
+## First Start (standby)
+
+A new group, or one upgraded from a version without saved settings, starts in
+**standby**: automation is off and the group sends **no** command to any unit.
+It only reports the units' real state (they may be heating and cooling at
+once), and the card shows "standby". This lasts across restarts and through
+unrelated changes (targets, priority, schedules, tolerance, options).
+
+While in standby:
+
+- A room's power button turns only that unit on (in the mode the group shows)
+  or off.
+- Turning the group off turns every unit off once; the group stays in standby.
+
+Standby ends, and normal control starts, only when you **turn Auto on** or
+**choose heat or cool** (on the card, including tapping the mode it already
+shows, or on the thermostat). Choosing a mode switches running units to it.
+
 ## Automation
 
 **On** — the group runs itself:

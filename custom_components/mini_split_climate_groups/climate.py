@@ -177,6 +177,7 @@ class PriorityClimateGroup(CoordinatorEntity, ClimateEntity, RestoreEntity):
         return {
             ATTR_GROUP_MODE: coordinator.current_mode,
             ATTR_AUTOMATION: coordinator.automation,
+            "standby": coordinator.standby,
             ATTR_MEMBERS: [m.to_dict() for m in coordinator.members],
             ATTR_DRIVING_MEMBER: coordinator.driving_member_id,
             "tolerance": coordinator.tolerance,

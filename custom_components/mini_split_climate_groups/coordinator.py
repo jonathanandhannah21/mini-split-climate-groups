@@ -425,6 +425,11 @@ class PriorityClimateCoordinator(DataUpdateCoordinator):
         self.hysteresis = float(hysteresis)
         self.current_mode = MODE_COOL
         self.automation = True
+        # Waiting for the user: set on a group's first start (no saved
+        # settings). Until the user turns automation on or chooses a mode,
+        # the group only reports unit state and never commands a unit except
+        # for an explicit press on that unit or on the group's off.
+        self.standby = False
         self.default_priority: List[str] = [m.member_id for m in members]
         self.current_priority: List[str] = list(self.default_priority)
         self.schedules: List[Dict[str, Any]] = []
@@ -526,10 +531,19 @@ class PriorityClimateCoordinator(DataUpdateCoordinator):
             return
         data = await self._store.async_load()
         if not data:
+            self.standby = True
+            self.automation = False
+            _LOGGER.info(
+                "[%s] First start: not controlling any unit until automation is "
+                "turned on or a mode is chosen",
+                self.group_name,
+            )
+            await self._store.async_save(self._data_to_save())
             return
 
         self.restored_from_store = True
-        self.automation = bool(data.get("automation", True))
+        self.standby = bool(data.get("standby", False))
+        self.automation = bool(data.get("automation", True)) and not self.standby
         if data.get("mode") in MODES:
             self.current_mode = data["mode"]
         self.tolerance = float(data.get("tolerance", self.tolerance))
@@ -564,6 +578,7 @@ class PriorityClimateCoordinator(DataUpdateCoordinator):
 
     def _data_to_save(self) -> Dict[str, Any]:
         return {
+            "standby": self.standby,
             "automation": self.automation,
             "mode": self.current_mode,
             "tolerance": self.tolerance,
@@ -606,6 +621,21 @@ class PriorityClimateCoordinator(DataUpdateCoordinator):
                 running[0].unit_mode,
             )
             self.current_mode = running[0].unit_mode
+
+    def _adopt_running_mode(self) -> None:
+        """Waiting: report the mode of the highest-priority running unit."""
+        running = [m for m in self._by_priority() if m.is_on and m.unit_mode]
+        if running and running[0].unit_mode != self.current_mode:
+            self.current_mode = running[0].unit_mode
+            self.async_save()
+
+    async def _async_end_standby(self, reason: str) -> None:
+        """The user took control: persist it right away."""
+        if not self.standby:
+            return
+        self.standby = False
+        _LOGGER.info("[%s] Taking control: %s", self.group_name, reason)
+        await self.async_flush()
 
     def _evaluate_members(self) -> None:
         for member in self.members:
@@ -721,6 +751,7 @@ class PriorityClimateCoordinator(DataUpdateCoordinator):
         return {
             "mode": self.current_mode,
             "automation": self.automation,
+            "standby": self.standby,
             "members": [m.to_dict() for m in self.members],
             "tolerance": self.tolerance,
             "hysteresis": self.hysteresis,
@@ -749,9 +780,12 @@ class PriorityClimateCoordinator(DataUpdateCoordinator):
             if member.update_climate_state():
                 member.validate_hvac_modes()
 
-        self._evaluate_members()
-
-        if self.automation:
+        if self.standby:
+            # Read-only until the user takes control.
+            self._adopt_running_mode()
+            self._evaluate_members()
+        elif self.automation:
+            self._evaluate_members()
             new_mode = self._decide_mode()
             if new_mode != self.current_mode:
                 decider = next(
@@ -783,7 +817,16 @@ class PriorityClimateCoordinator(DataUpdateCoordinator):
     # ------------------------------------------------------------------
 
     async def async_set_automation(self, enabled: bool) -> None:
-        """Turn automation on or off."""
+        """Turn automation on or off.
+
+        Turning it on ends the first-start waiting state. Turning it off
+        while waiting changes nothing.
+        """
+        if enabled and self.standby:
+            self.automation = True
+            await self._async_end_standby("automation turned on")
+            await self.async_refresh()
+            return
         if self.automation == enabled:
             return
         self.automation = enabled
@@ -803,6 +846,9 @@ class PriorityClimateCoordinator(DataUpdateCoordinator):
         """Choose the group mode by hand. This turns automation off."""
         if mode not in MODES:
             raise ValueError(f"Unsupported mode: {mode}")
+        # Leaving the waiting state for manual control: unit setpoints are
+        # left as they are (the stored targets were not chosen by the user).
+        await self._async_end_standby(f"{mode} chosen by user")
         if self.automation:
             self.automation = False
             _LOGGER.info(
@@ -820,7 +866,10 @@ class PriorityClimateCoordinator(DataUpdateCoordinator):
         await self.async_refresh()
 
     async def async_turn_group_off(self) -> None:
-        """Turn automation off and every unit off."""
+        """Turn automation off and every unit off.
+
+        While waiting for the user this turns the units off and keeps waiting.
+        """
         self.automation = False
         _LOGGER.info("[%s] Group turned OFF by user", self.group_name)
         for member in self.members:
@@ -835,7 +884,13 @@ class PriorityClimateCoordinator(DataUpdateCoordinator):
         off it simply turns the unit on (in the group mode) or off.
         """
         member = self._require_member(member_id)
-        if self.automation:
+        if self.standby:
+            # Only the pressed unit is commanded; the group keeps waiting.
+            if on:
+                await member.async_run_in_mode(self.current_mode, "turned on by user")
+            else:
+                await member.async_turn_off("turned off by user")
+        elif self.automation:
             member.paused = not on
             _LOGGER.info(
                 "[%s] %s by user",
@@ -863,7 +918,7 @@ class PriorityClimateCoordinator(DataUpdateCoordinator):
         _LOGGER.info(
             "[%s] Target changed: %.1f°F -> %.1f°F", member.name, old, temperature
         )
-        if not self.automation:
+        if not self.automation and not self.standby:
             await member.async_push_setpoint()
         self.async_save()
         await self.async_refresh()

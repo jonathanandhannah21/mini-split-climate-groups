@@ -183,7 +183,8 @@ class MiniSplitClimateCard extends LitElement {
 
   _setMode(mode) {
     const attrs = this._stateObj.attributes;
-    if (attrs.group_mode === mode) return;
+    // While waiting for the user, tapping the shown mode also takes control.
+    if (attrs.group_mode === mode && !attrs.standby) return;
     this._call("set_mode", { mode }).catch(() => {});
   }
 
@@ -229,7 +230,9 @@ class MiniSplitClimateCard extends LitElement {
         <div class="header">
           <div class="title">
             <h2>${this._name()}</h2>
-            <div class="sub">${members.length} ${members.length === 1 ? "room" : "rooms"}</div>
+            <div class="sub">
+              ${members.length} ${members.length === 1 ? "room" : "rooms"}${attrs.standby ? " · standby" : ""}
+            </div>
           </div>
           <div class="controls">
             <button
@@ -237,7 +240,11 @@ class MiniSplitClimateCard extends LitElement {
               role="switch"
               aria-checked=${automation ? "true" : "false"}
               aria-label="Automation"
-              title=${automation ? "Priority decides mode and power" : "You control mode and power"}
+              title=${attrs.standby
+                ? "Not controlling units yet. Turn Auto on or pick a mode to start."
+                : automation
+                  ? "Priority decides mode and power"
+                  : "You control mode and power"}
               @click=${this._toggleAutomation}
             >
               Auto<span class="track"><span class="knob"></span></span>
@@ -280,7 +287,9 @@ class MiniSplitClimateCard extends LitElement {
 
     let sub = `${now} now`;
     if (!available) sub = automation ? "Unavailable · skipped" : "Unavailable";
-    else if (!automation) sub += running ? " · on" : " · off";
+    else if (!automation) {
+      sub += running ? (member.mode === "heat" ? " · heating" : " · cooling") : " · off";
+    }
     else if (!running && status !== "paused") sub += " · off";
 
     const powerLabel = automation
@@ -288,7 +297,7 @@ class MiniSplitClimateCard extends LitElement {
       : `Turn ${member.name} ${running ? "off" : "on"}`;
 
     return html`
-      <div class="row ${available ? "" : "unavailable"}">
+      <div class="row ${available ? "" : "unavailable"} ${running && member.mode ? `unit-${member.mode}` : ""}">
         ${automation
           ? html`<div class="rank ${status === "driving" ? "lead" : ""}" aria-label="Priority ${member.priority}">
               ${member.priority}
@@ -842,6 +851,14 @@ class MiniSplitClimateCard extends LitElement {
       display: flex;
       align-items: center;
       gap: 10px;
+    }
+    /* A running unit is colored by its own mode (they can differ while the
+       group is waiting for the user to take control). */
+    .row.unit-cool {
+      --msc-mode: var(--msc-cool);
+    }
+    .row.unit-heat {
+      --msc-mode: var(--msc-heat);
     }
     .row + .row {
       border-top: 1px solid var(--msc-line);
