@@ -54,6 +54,10 @@ laundry:
   - {name: Washer, icon: WashingMachine, status: sensor.washer_status, remaining: sensor.washer_remaining, typical: 60}
 ```
 
+A blank space can also hold shortcuts to other pages, for example
+`links: [{name: Circuit breakers, icon: Flash, path: /my-power-page}]`. A door with
+`garage: true` is drawn as a roll-up door.
+
 Other keys: `lightTiles`, `dogs`, `otherDoors`, `offline`,
 `planned`, `links`, `hints`, `lowBattery`.
 
