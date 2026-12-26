@@ -60,6 +60,9 @@ A blank space can also hold shortcuts to other pages, for example
 `lock` shows as not connected; add `noLock: true` if it has none. `at: left` stands a door against the
 left wall of its room.
 
+In `laundry`, `under: Washer` draws a machine beneath the one it names, and
+`storage: true` draws a drawer beneath it.
+
 Other keys: `lightTiles`, `dogs`, `otherDoors`, `offline`,
 `planned`, `links`, `hints`, `lowBattery`.
 
