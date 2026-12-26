@@ -53,6 +53,12 @@ from .const import (
     WEEKDAYS,
 )
 from .coordinator import PriorityClimateCoordinator, PriorityClimateMember
+from .dashboard import (
+    CONF_KIND,
+    KIND_DASHBOARD,
+    async_setup_dashboard,
+    async_unload_dashboard,
+)
 
 PLATFORMS = [Platform.CLIMATE, Platform.SWITCH]
 
@@ -125,7 +131,10 @@ def _entry_value(entry: ConfigEntry, key: str, default: Any) -> Any:
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Set up a climate group from a config entry."""
+    """Set up a climate group, or the dashboard page, from a config entry."""
+    if entry.data.get(CONF_KIND) == KIND_DASHBOARD:
+        return await async_setup_dashboard(hass, entry)
+
     hass.data.setdefault(DOMAIN, {})
 
     members = [
@@ -184,6 +193,9 @@ async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> Non
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unload a config entry."""
+    if entry.data.get(CONF_KIND) == KIND_DASHBOARD:
+        return async_unload_dashboard(hass)
+
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unload_ok:
         coordinator = hass.data[DOMAIN].pop(entry.entry_id)["coordinator"]
@@ -196,6 +208,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Delete saved settings when a group is removed."""
+    if entry.data.get(CONF_KIND) == KIND_DASHBOARD:
+        return
     await Store(hass, STORAGE_VERSION, f"{STORAGE_KEY}.{entry.entry_id}").async_remove()
 
 

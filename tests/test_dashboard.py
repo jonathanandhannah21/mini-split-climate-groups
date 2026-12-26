@@ -1,0 +1,84 @@
+"""The home dashboard page: setup, layout checks and removal."""
+
+from __future__ import annotations
+
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+from homeassistant.config_entries import SOURCE_USER, ConfigEntryState
+from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
+
+DOMAIN = "mini_split_climate_groups"
+MODULE = f"custom_components.{DOMAIN}.dashboard"
+LAYOUT = {"title": "Home", "floors": ["Main"], "rooms": [{"name": "Den", "floor": 0}]}
+
+
+@pytest.fixture
+def panel(hass: HomeAssistant):
+    """Stand-ins for the web server and the sidebar."""
+    hass.http = MagicMock(async_register_static_paths=AsyncMock())
+    with (
+        patch(f"{MODULE}.panel_custom.async_register_panel", AsyncMock()) as add,
+        patch(f"{MODULE}.frontend.async_remove_panel") as remove,
+    ):
+        yield MagicMock(add=add, remove=remove)
+
+
+async def start(hass: HomeAssistant, choice: str):
+    flow = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    assert flow["type"] is FlowResultType.MENU
+    return await hass.config_entries.flow.async_configure(
+        flow["flow_id"], {"next_step_id": choice}
+    )
+
+
+async def add_dashboard(hass: HomeAssistant, layout=LAYOUT):
+    flow = await start(hass, "dashboard")
+    result = await hass.config_entries.flow.async_configure(
+        flow["flow_id"], {"layout": layout}
+    )
+    await hass.async_block_till_done()
+    return result
+
+
+async def test_adds_its_own_page(hass: HomeAssistant, panel) -> None:
+    result = await add_dashboard(hass)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    args = panel.add.call_args.kwargs
+    assert args["frontend_url_path"] == "home-view"
+    assert args["config"] == LAYOUT
+    assert "home-dashboard.js?v=" in args["module_url"]
+
+
+async def test_layout_needs_named_rooms(hass: HomeAssistant, panel) -> None:
+    result = await add_dashboard(hass, {"rooms": [{"floor": 0}]})
+    assert result["errors"] == {"base": "invalid_layout"}
+    panel.add.assert_not_called()
+
+
+async def test_only_one_dashboard(hass: HomeAssistant, panel) -> None:
+    await add_dashboard(hass)
+    assert (await start(hass, "dashboard"))["reason"] == "already_configured"
+
+
+async def test_edit_layout_and_remove(hass: HomeAssistant, panel) -> None:
+    entry = (await add_dashboard(hass))["result"]
+    new = {**LAYOUT, "rooms": [{"name": "Attic", "floor": 0}]}
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    assert flow["step_id"] == "layout"
+    await hass.config_entries.options.async_configure(flow["flow_id"], {"layout": new})
+    await hass.async_block_till_done()
+    assert panel.add.call_args.kwargs["config"] == new
+    assert entry.state is ConfigEntryState.LOADED
+    # Static files are served once per start, however often the page reloads.
+    assert hass.http.async_register_static_paths.await_count == 1
+
+    await hass.config_entries.async_remove(entry.entry_id)
+    assert panel.remove.called
+
+
+async def test_group_form_is_still_there(hass: HomeAssistant) -> None:
+    assert (await start(hass, "group"))["step_id"] == "group"

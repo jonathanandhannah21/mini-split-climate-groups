@@ -1,0 +1,52 @@
+# Home dashboard page
+
+An optional full page for the sidebar: a cutaway house, room cards (shades,
+lights, music), your climate groups, security, cameras and upkeep. It is its own
+page at `/home-view`, so your other dashboards are never touched. Deleting the
+entry removes the page.
+
+Add it from **Settings → Devices & services → Add integration → Mini Split
+Climate Groups → The home dashboard page**. To change it later, use
+**Configure** on that entry.
+
+The layout is stored in Home Assistant. Only `rooms` is required; anything left
+out is hidden, and an empty `shades` or `lights` list shows a "not connected"
+placeholder.
+
+```yaml
+title: Home
+floors: [Top, Main, Basement]        # the last one is drawn underground
+weather: weather.home
+alarm: alarm_control_panel.home
+rooms:
+  - name: Family Room
+    short: Family                    # shorter name for the house picture
+    floor: 1
+    w: 150                           # relative width in the house picture
+    wall: "#6a4a40"
+    picture: sofa                    # sofa, bed, bunk, desk, toys, stairs
+    climate: climate.family_room
+    shades:
+      - {name: "1", entity: cover.shade_1_bottom, top: cover.shade_1_top}
+    shade_scenes: {open: scene.open, privacy: scene.privacy, closed: scene.closed}
+    lights:
+      - {name: Ceiling, entity: light.family_ceiling}
+    music:
+      player: media_player.main_floor
+      speakers: [{name: Family Room, entity: media_player.family_room}]
+climate:
+  - {name: Upstairs, entity: climate.upstairs, names: {bedroom: Bedroom}}
+doors:
+  - {name: Front, door: binary_sensor.front_door, lock: lock.front_door}
+leaks: [{name: Kitchen, entity: binary_sensor.kitchen_leak}]
+cameras:
+  - {name: Porch, camera: camera.porch, last: sensor.porch_last, battery: sensor.porch_battery}
+batteries: [{name: Front lock, entity: sensor.front_lock_battery, note: AA}]
+```
+
+Other keys: `blanks`, `lightTiles`, `laundry`, `dogs`, `otherDoors`, `offline`,
+`planned`, `links`, `hints`, `lowBattery`.
+
+Camera history is read from Home Assistant only while the Cameras view is open,
+and a video loads only when it is tapped. Turning the alarm off, unlocking a
+door and letting a group take control for the first time all ask first.

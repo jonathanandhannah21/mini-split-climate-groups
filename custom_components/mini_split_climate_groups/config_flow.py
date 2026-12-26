@@ -32,6 +32,7 @@ from .const import (
     MIN_TARGET_TEMP,
     MAX_TARGET_TEMP,
 )
+from .dashboard import CONF_KIND, CONF_LAYOUT, KIND_DASHBOARD, valid_layout
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -63,7 +64,37 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
-        """Handle the initial step."""
+        """Choose between a climate group and the home dashboard."""
+        return self.async_show_menu(step_id="user", menu_options=["group", "dashboard"])
+
+    async def async_step_dashboard(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Set up the home dashboard page (one per Home Assistant)."""
+        await self.async_set_unique_id(f"{DOMAIN}_dashboard")
+        self._abort_if_unique_id_configured()
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            layout = user_input[CONF_LAYOUT]
+            if valid_layout(layout):
+                return self.async_create_entry(
+                    title=layout.get("title", "Home"),
+                    data={CONF_KIND: KIND_DASHBOARD},
+                    options={CONF_LAYOUT: layout},
+                )
+            errors["base"] = "invalid_layout"
+        return self.async_show_form(
+            step_id="dashboard",
+            data_schema=vol.Schema(
+                {vol.Required(CONF_LAYOUT): selector.ObjectSelector()}
+            ),
+            errors=errors,
+        )
+
+    async def async_step_group(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Name a new climate group."""
         errors: dict[str, str] = {}
 
         if user_input is not None:
@@ -85,7 +116,7 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 errors["base"] = "unknown"
 
         return self.async_show_form(
-            step_id="user",
+            step_id="group",
             data_schema=vol.Schema(
                 {
                     vol.Required(CONF_NAME): str,
@@ -247,8 +278,32 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
         """Choose what to configure."""
+        if self.config_entry.data.get(CONF_KIND) == KIND_DASHBOARD:
+            return await self.async_step_layout()
         return self.async_show_menu(
             step_id="init", menu_options=["comfort", "room_sensor"]
+        )
+
+    async def async_step_layout(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Edit the dashboard's rooms and devices."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            if valid_layout(user_input[CONF_LAYOUT]):
+                return self.async_create_entry(title="", data=user_input)
+            errors["base"] = "invalid_layout"
+        return self.async_show_form(
+            step_id="layout",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(
+                        CONF_LAYOUT,
+                        default=self.config_entry.options.get(CONF_LAYOUT, {}),
+                    ): selector.ObjectSelector()
+                }
+            ),
+            errors=errors,
         )
 
     async def async_step_comfort(

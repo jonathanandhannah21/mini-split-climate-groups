@@ -41,6 +41,10 @@ See [Installation Guide](docs/installation.md)
 
 See [Configuration Guide](docs/configuration.md)
 
+## Home dashboard page
+
+See [Home dashboard page](docs/dashboard.md)
+
 ## Example Dashboard
 
 See [Dashboard Examples](examples/dashboard.yaml)
