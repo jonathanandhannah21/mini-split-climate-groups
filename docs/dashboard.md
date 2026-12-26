@@ -37,7 +37,8 @@ rooms:
 climate:
   - {name: Upstairs, entity: climate.upstairs, names: {bedroom: Bedroom}}
 doors:
-  - {name: Front, door: binary_sensor.front_door, lock: lock.front_door}
+  # room: the room or blank space whose card and picture show this door
+  - {name: Front, door: binary_sensor.front_door, lock: lock.front_door, room: Family Room}
 leaks: [{name: Kitchen, entity: binary_sensor.kitchen_leak}]
 cameras:
   - {name: Porch, camera: camera.porch, last: sensor.porch_last, battery: sensor.porch_battery}
