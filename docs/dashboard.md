@@ -57,8 +57,8 @@ laundry:
 A blank space can also hold shortcuts to other pages, for example
 `links: [{name: Circuit breakers, icon: Flash, path: /my-power-page}]`. A door with
 `garage: true` is drawn as a roll-up door. A door without a
-`lock` shows as not connected; add `noLock: true` if it has none. `at: left` stands a door against the
-left wall of its room.
+`lock` shows as not connected; add `noLock: true` if it has none. `at: left` or `at: right` stands a door against the
+that wall of its room.
 
 Add `kitchenette: true` to the laundry space to draw a counter, sink and fridge
 beside the machines. In `laundry`, `under: Washer` draws a machine beneath the one it names, and
