@@ -1,7 +1,7 @@
 {
   "domain": "mini_split_climate_groups",
   "name": "Mini Split Climate Groups",
-  "version": "1.2.11",
+  "version": "1.2.12",
   "documentation": "https://github.com/yourusername/mini-split-climate-groups",
   "issue_tracker": "https://github.com/yourusername/mini-split-climate-groups/issues",
   "requirements": [],
