@@ -24,7 +24,7 @@ rooms:
     floor: 1
     w: 150                           # relative width in the house picture
     wall: "#6a4a40"
-    picture: sofa                    # sofa, bed, bunk, desk, toys, stairs
+    picture: sofa                    # sofa, bed, bunk, desk, toys, stairs, openplan
     climate: climate.family_room
     shades:
       - {name: "1", entity: cover.shade_1_bottom, top: cover.shade_1_top}
@@ -66,6 +66,10 @@ beside the machines. In `laundry`, `under: Washer` draws a machine beneath the o
 
 `solar: {entity: sensor.solar_power}` draws solar panels on the roof. They light up
 while generating, and tapping them opens the energy page (or `path`).
+
+With `picture: openplan`, a room is drawn with its front door, couch, dining table
+and kitchen. Give a light `spot: door`, `couch`, `table` or `kitchen` to tie it to
+one lamp, and a shade `spot: couch` or `table` to tie it to one window.
 
 Other keys: `lightTiles`, `dogs`, `otherDoors`, `offline`,
 `planned`, `links`, `hints`, `lowBattery`.

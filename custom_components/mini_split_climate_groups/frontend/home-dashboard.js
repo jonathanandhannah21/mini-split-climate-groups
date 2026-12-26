@@ -333,7 +333,33 @@ class HomeDashboard extends HTMLElement {
     const h = r.heat; if (!h || !this.isOpen(`${r.name}he`)) return '<div hidden></div>'; // keeps the rows below in place
     return `<div class="fine" style="flex-direction:row;align-items:center;gap:10px"><div style="flex:1;min-width:0"><div style="font-weight:600;line-height:1.25">Heat pump</div><div style="font-size:14px;line-height:1.3;color:${this.heatColor(h)}">${h.text}</div><button style="font-size:14px;color:${C.lamp};min-height:32px;text-align:left" ${this.on(() => this.go('climate'))}>Heat, cool or off</button></div>${h.target != null && h.state !== 'gone' ? this.stepper(r.name, h) : ''}</div>`;
   }
+  /** One long room: front door, couch, dining table, kitchen. A light with `spot` drives only its own lamp. */
+  openPlan(r) {
+    const k = this.sky, u = `o${this.gid = (this.gid || 0) + 1}`, any = r.lights.some((l) => l.spot);
+    const lv = (spot) => { const v = r.lights.map((l, i) => (!any || l.spot === spot ? r.lv[i] : null)).filter((x) => x != null); return v.length ? avg(v) : 0; };
+    const L = { door: lv('door'), couch: lv('couch'), table: lv('table'), kitchen: lv('kitchen') }, on = (v) => (v > 0 ? 0.35 + v / 100 * 0.65 : 0), bulb = (v) => (v > 0 ? '#fff3cf' : '#6b6258');
+    const glow = (x, y, v, s = 62) => `<ellipse cx="${x}" cy="${y}" rx="${s}" ry="${s * 1.15}" fill="url(#${u}g)" opacity="${on(v)}"/>`;
+    const pend = (x, y, v) => `<path d="M${x} 0 V${y - 10}" stroke="#2a2320" stroke-width="1.5"/><path d="M${x - 11} ${y} a11 11 0 0 1 22 0Z" fill="${bulb(v)}"/>`;
+    const day = this.day ? 0.12 + (100 - r.s) / 100 * 0.3 : 0, wash = (L.door + L.couch + L.table + L.kitchen) / 400 * 0.25;
+    const win = (id, x, w, at) => {
+      const S = r.shades.map((s, i) => (!r.shades.some((q) => q.spot) || s.spot === at ? [r.sv[i], r.tv[i]] : null)).filter(Boolean), y = 24, h = 58;
+      const bot = avg(S.length ? S.map((s) => s[0]) : [0]), top = avg(S.length ? S.map((s) => s[1]) : [0]), a = y + top / 100 * h, b = Math.max(a + 5, y + bot / 100 * h);
+      let pl = ''; for (let q = a + 7; q < b - 3; q += 7) pl += `<path d="M${x} ${q} h${w}" stroke="#7d6a4e" stroke-opacity=".35"/>`;
+      return `<clipPath id="${u}${id}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2"/></clipPath><g clip-path="url(#${u}${id})"><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#${u}s)"/>${id === 'a' ? `<circle cx="${x + w * 0.72}" cy="${y + 33}" r="7" fill="${k.sun}"/>` : ''}<path d="M${x} ${y + 46} q${w / 4} -14 ${w / 2} -3 t${w / 2} -2 v20 h-${w}Z" fill="${k.hill}"/><path d="M${x + 8} ${y + h} l5 -20 l5 20Z M${x + w - 16} ${y + h} l5 -24 l5 24Z" fill="${k.tree}"/>${[1, 2].map((n) => `<path d="M${x + w * n / 3} ${y} v${h}" stroke="#f6ead6" stroke-width="2.5"/>`).join('')}<rect x="${x}" y="${a}" width="${w}" height="${b - a}" fill="#ecdcc0"/>${pl}<rect x="${x}" y="${b - 3}" width="${w}" height="4" fill="#8a6d4a"/>${top > 2 ? `<rect x="${x}" y="${a - 2}" width="${w}" height="4" fill="#8a6d4a"/>` : ''}</g><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2" fill="none" stroke="#f6ead6" stroke-width="4"/><rect x="${x - 5}" y="${y + h}" width="${w + 10}" height="5" rx="1.5" fill="#f6ead6"/>`;
+    };
+    const d = this.doorsOf(r.name)[0], door = d ? this.doorArt(d, this.door(d).open, 46, 96).replace('<svg ', '<svg x="12" y="56" ') : '';
+    const chair = (x, f) => `<path d="M${x} 104 v44 M${x} 126 h${f * 13} M${x + f * 12} 126 v22" fill="none" stroke="#7a4f33" stroke-width="3.5" stroke-linecap="round"/>`;
+    return `<svg viewBox="0 0 358 172" width="100%" height="172" preserveAspectRatio="xMidYMid slice" aria-hidden="true" style="background:${esc(r.wall || '#4f5a5c')}"><defs><linearGradient id="${u}s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${k.sky[0]}"/><stop offset=".6" stop-color="${k.sky[1]}"/><stop offset="1" stop-color="${k.sky[2]}"/></linearGradient><radialGradient id="${u}g"><stop offset="0" stop-color="#ffe3a0" stop-opacity=".95"/><stop offset=".4" stop-color="#ffc765" stop-opacity=".45"/><stop offset="1" stop-color="#ffb347" stop-opacity="0"/></radialGradient></defs>
+<rect width="358" height="172" fill="#fff6e2" fill-opacity="${day}"/><rect width="358" height="172" fill="#ffb95e" fill-opacity="${wash}"/><rect y="146" width="358" height="26" fill="#6d4a35"/><rect y="143" width="358" height="4" fill="#fff" fill-opacity=".22"/>
+${glow(70, 78, L.door, 46)}${glow(194, 74, L.couch)}${glow(243, 98, L.table, 52)}${glow(308, 50, L.kitchen)}${win('a', 88, 88, 'couch')}${win('b', 212, 62, 'table')}
+${door}<path d="M67 82 h6 v6 h-6Z" fill="#2a2320"/><path d="M63 82 l3 -14 h8 l3 14Z" fill="${bulb(L.door)}"/>
+<path d="M90 122 V112 Q90 104 98 104 H164 Q172 104 172 112 V130 H90Z" fill="#b5533a"/><path d="M82 122 Q82 115 89 115 Q95 115 95 122 V127 H167 V122 Q167 115 173 115 Q180 115 180 122 V148 H82Z" fill="#d9744f"/>
+<path d="M193 84 h2.5 v62 h-2.5Z M186 146 h16 v3 h-16Z" fill="#2a2320"/><path d="M188 64 h13 l6 21 h-25Z" fill="${bulb(L.couch)}"/>
+${chair(215, 1)}${chair(271, -1)}<rect x="222" y="117" width="42" height="5" rx="2" fill="#a9724a"/><path d="M243 122 v24 M233 147 h20" stroke="#7a4f33" stroke-width="4"/><path d="M238 117 v-6 h10 v6Z" fill="#5f9a62"/>${pend(243, 102, L.table)}
+<path d="M288 74 h36" stroke="#8a6d4a" stroke-width="3.5"/><path d="M291 64 h8 v8 h-8Z M302 61 h6 v11 h-6Z M312 66 h9 v6 h-9Z" fill="#f6ead6"/><rect x="286" y="107" width="40" height="41" fill="#4d7d85"/><rect x="290" y="111" width="32" height="33" rx="2" fill="#39474b"/><rect x="294" y="122" width="24" height="15" rx="2" fill="#c98a4a" fill-opacity="${L.kitchen > 0 ? 0.7 : 0.3}"/><path d="M294 116 h24" stroke="#cfd8d6" stroke-width="2"/><rect x="284" y="102" width="44" height="5" rx="1.5" fill="#f6ead6"/><path d="M296 102 v-9 h15 v9Z M311 95 h8" fill="#b5533a" stroke="#b5533a" stroke-width="2.5"/><rect x="330" y="50" width="25" height="98" rx="3" fill="#e4e9e6"/><path d="M330 84 h25" stroke="#9fb0ae" stroke-width="1.5"/><path d="M334 66 v11 M334 92 v18" stroke="#7f9698" stroke-width="2.5" stroke-linecap="round"/>${pend(306, 40, L.kitchen)}</svg>`;
+  }
   scene(r) {
+    if (r.picture === 'openplan') return this.openPlan(r);
     const k = this.sky, f = FURNITURE[r.picture] || FURNITURE.sofa, lit = Math.min(1, r.l / 70), wash = r.l / 100 * 0.42, day = this.day ? 0.12 + (100 - r.s) / 100 * 0.3 : 0;
     const top = 20 + avg(r.tv.length ? r.tv : [0]) * 1.04, bot = 20 + Math.max(5, r.s * 1.04), h = Math.max(5, bot - top), id = `x${this.gid = (this.gid || 0) + 1}`;
     let pleats = ''; for (let y = 28; y < 122; y += 8) pleats += `<rect x="22" y="${y}" width="128" height="1" fill="#7d6a4e" fill-opacity=".35"/>`;
