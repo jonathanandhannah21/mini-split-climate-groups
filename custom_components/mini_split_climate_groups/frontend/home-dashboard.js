@@ -394,7 +394,7 @@ class HomeDashboard extends HTMLElement {
   tapSpace(b) { return !!b.laundry || !!b.links?.length || this.doorsOf(b.name).length > 0; }
   door(d) {
     const o = this.st(d.door), l = this.st(d.lock), k = d.lock ? (l && !GONE.includes(l.state) ? l.state : 'offline') : 'none';
-    const [lt, lc, li] = { locked: ['Locked', C.ok, 'Lock'], unlocked: ['Unlocked', C.heat, 'LockOpenVariant'], locking: ['Locking', C.cool, 'Lock'], unlocking: ['Unlocking', C.cool, 'LockOpenVariant'], jammed: ['Jammed', C.heat, 'LockQuestion'], offline: ['Lock offline', C.sub, 'WifiOff'], none: d.noLock ? ['', C.sub, ''] : ['No lock yet', C.sub, 'LockQuestion'] }[k] || [k, C.sub, 'LockQuestion'];
+    const [lt, lc, li] = { locked: ['Locked', C.ok, 'Lock'], unlocked: ['Unlocked', C.heat, 'LockOpenVariant'], locking: ['Locking', C.cool, 'Lock'], unlocking: ['Unlocking', C.cool, 'LockOpenVariant'], jammed: ['Jammed', C.heat, 'LockQuestion'], offline: ['Lock offline', C.sub, 'WifiOff'], none: d.noLock ? ['', C.sub, ''] : ['Lock not connected', C.sub, 'LockQuestion'] }[k] || [k, C.sub, 'LockQuestion'];
     const btn = k === 'locked' ? ['Unlock', C.card2, C.ink, () => this.ask(`Unlock ${d.name}?`, 'Anyone outside will be able to open it.', 'Unlock', () => this.call('lock', 'unlock', { entity_id: d.lock }))] : ['unlocked', 'jammed'].includes(k) ? ['Lock', C.heat, '#33160a', () => this.call('lock', 'lock', { entity_id: d.lock })] : null;
     return { open: o?.state === 'on', text: !o || GONE.includes(o.state) ? 'No sensor' : o.state === 'on' ? 'Open' : 'Closed', lt, lc, li, btn };
   }
@@ -418,9 +418,9 @@ class HomeDashboard extends HTMLElement {
   }
   /** A small lock in the room's name bar: grey, and orange only when unlocked. */
   houseLocks(name) {
-    return this.doorsOf(name).filter((d) => d.lock).map((d) => { const s = this.door(d), hot = s.lc === C.heat; return `<span style="flex:none;display:flex;color:${hot ? C.heat : '#8fa6a6'}">${ic(s.li === 'WifiOff' ? 'LockQuestion' : s.li, 13)}</span>`; }).join('');
+    return this.doorsOf(name).filter((d) => !d.noLock).map((d) => { const s = this.door(d), hot = s.lc === C.heat; return `<span style="flex:none;display:flex;color:${hot ? C.heat : '#8fa6a6'}">${ic(s.li === 'WifiOff' ? 'LockQuestion' : s.li, 13)}</span>`; }).join('');
   }
-  doorNote(name) { return this.doorsOf(name).map((d) => { const s = this.door(d); return `, ${d.name} door ${s.text.toLowerCase()}${d.lock ? `, ${s.lt.toLowerCase()}` : ''}`; }).join(''); }
+  doorNote(name) { return this.doorsOf(name).map((d) => { const s = this.door(d); return `, ${d.name} door ${s.text.toLowerCase()}${s.lt ? `, ${s.lt.toLowerCase()}` : ''}`; }).join(''); }
   spaceCard(b) {
     if (b.laundry) return this.laundryCard(b);
     const r = { ...b, heat: this.unit(b) }, D = this.doorsOf(b.name), n = D.length;

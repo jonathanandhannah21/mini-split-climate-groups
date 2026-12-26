@@ -56,7 +56,8 @@ laundry:
 
 A blank space can also hold shortcuts to other pages, for example
 `links: [{name: Circuit breakers, icon: Flash, path: /my-power-page}]`. A door with
-`garage: true` is drawn as a roll-up door. `at: left` stands a door against the
+`garage: true` is drawn as a roll-up door. A door without a
+`lock` shows as not connected; add `noLock: true` if it has none. `at: left` stands a door against the
 left wall of its room.
 
 Other keys: `lightTiles`, `dogs`, `otherDoors`, `offline`,
