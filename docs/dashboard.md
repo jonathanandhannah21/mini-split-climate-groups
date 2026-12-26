@@ -63,6 +63,10 @@ left wall of its room.
 In `laundry`, `under: Washer` draws a machine beneath the one it names, and
 `storage: true` draws a drawer beneath it.
 
+`power: {solar: sensor.solar_power, grid: sensor.grid_power}` draws solar panels on
+the roof and a power line to the house. The grid sensor should be positive when
+drawing from the grid and negative when sending to it.
+
 Other keys: `lightTiles`, `dogs`, `otherDoors`, `offline`,
 `planned`, `links`, `hints`, `lowBattery`.
 
