@@ -2,6 +2,8 @@
    The rooms and devices come from the integration's settings in Home Assistant. */
 // Material Design Icons (Apache 2.0), https://pictogrammers.com/library/mdi/
 const ICON = {
+  ChevronUp: 'M7.41,15.41L12,10.83L16.59,15.41L18,14L12,8L6,14L7.41,15.41Z',
+  ChevronDown: 'M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z',
   Account: 'M12,4A4,4 0 0,1 16,8A4,4 0 0,1 12,12A4,4 0 0,1 8,8A4,4 0 0,1 12,4M12,14C16.42,14 20,15.79 20,18V20H4V18C4,15.79 7.58,14 12,14Z',
   BatteryAlertVariantOutline: 'M14 20H6V6H14M14.67 4H13V2H7V4H5.33C4.6 4 4 4.6 4 5.33V20.67C4 21.4 4.6 22 5.33 22H14.67C15.4 22 16 21.4 16 20.67V5.33C16 4.6 15.4 4 14.67 4M21 7H19V13H21V8M21 15H19V17H21V15Z',
   Bell: 'M21,19V20H3V19L5,17V11C5,7.9 7.03,5.17 10,4.29C10,4.19 10,4.1 10,4A2,2 0 0,1 12,2A2,2 0 0,1 14,4C14,4.1 14,4.19 14,4.29C16.97,5.17 19,7.9 19,11V17L21,19M14,21A2,2 0 0,1 12,23A2,2 0 0,1 10,21',
@@ -290,12 +292,12 @@ class HomeDashboard extends HTMLElement {
     }
     if (!u) return null;
     const on = !['off', ...GONE].includes(u.state);
-    return { now: u.attributes.current_temperature, state: GONE.includes(u.state) ? 'gone' : on ? 'run' : 'off', mode: u.state };
+    return { entity: r.climate, on, target: u.attributes.temperature == null ? null : this.now(`t:${r.climate}`, Math.round(u.attributes.temperature)), text: GONE.includes(u.state) ? 'Offline' : on ? 'On' : 'Off', now: u.attributes.current_temperature, state: GONE.includes(u.state) ? 'gone' : on ? 'run' : 'off', mode: u.state };
   }
   member(g, m, u) {
     const a = g.attributes, now = m.current_temp ?? u?.attributes.current_temperature;
     const running = m.is_available && m.is_on, mode = u && u.state !== 'off' ? u.state : a.group_mode;
-    const target = this.now(`t:${g.entity_id}:${m.id}`, a.standby && u?.attributes.temperature != null ? Math.round(u.attributes.temperature) : Math.round(m.target_temp));
+    const target = this.now(`t:${g.entity_id}:${m.id}`, a.standby && running && u?.attributes.temperature != null ? Math.round(u.attributes.temperature) : Math.round(m.target_temp));
     let state = 'ok', text = 'At target';
     if (!m.is_available) [state, text] = ['gone', 'Offline'];
     else if (a.automation && m.paused) [state, text] = ['off', 'Paused'];
@@ -305,12 +307,30 @@ class HomeDashboard extends HTMLElement {
       const busy = mode === 'heat' ? now < target : mode === 'cool' ? now > target : true;
       [state, text] = busy ? ['run', { heat: 'Heating', cool: 'Cooling' }[mode] || 'On'] : ['ok', { heat: 'On heat, warm enough', cool: 'On cool, cool enough' }[mode] || 'On'];
     } else if (!a.automation) [state, text] = ['off', 'Off'];
-    return { now, target, state, text, mode, on: running, wants: m.wanted_mode };
+    return { now, target, state, text, mode, on: running, wants: m.wanted_mode, group: g.entity_id, id: m.id, standby: a.standby, entity: m.climate_entity };
   }
-  heatChip(h) {
-    if (!h) return '';
+  heatColor(h) { return { run: h.mode === 'cool' ? C.cool : C.heat, wait: h.wants === 'heat' ? C.heat : C.cool, ok: C.ok, off: C.sub, gone: C.sub }[h.state]; }
+  /** Quick taps add up and are sent once. */
+  bump(h, d) {
+    const key = h.group ? `t:${h.group}:${h.id}` : `t:${h.entity}`, v = clamp(h.target + d, 60, 85);
+    this.hold(key, v, 15000); this.waits = this.waits || {}; clearTimeout(this.waits[key]);
+    this.waits[key] = setTimeout(() => {
+      if (h.group) this.call('mini_split_climate_groups', 'set_target_temperature', { entity_id: h.group, member_id: h.id, temperature: v });
+      if (!h.group || (h.standby && h.on)) this.call('climate', 'set_temperature', { entity_id: h.entity, temperature: v });
+    }, 900);
+  }
+  stepper(name, h) {
+    const sq = 'width:44px;height:44px;display:flex;align-items:center;justify-content:center';
+    return `<div style="flex:none;display:flex;align-items:center;border-radius:16px;background:${C.card2};color:${this.heatColor(h)}"><button aria-label="Lower ${esc(name)} target" ${this.on(() => this.bump(h, -1))} style="${sq}">${ic('Minus', 20)}</button><span style="width:36px;text-align:center;font-size:20px;font-weight:600;color:${C.ink}">${h.target}°</span><button aria-label="Raise ${esc(name)} target" ${this.on(() => this.bump(h, 1))} style="${sq}">${ic('Plus', 20)}</button></div>`;
+  }
+  heatChip(r) {
+    const h = r.heat, k = `${r.name}he`, open = this.isOpen(k); if (!h) return '';
     const [bg, fg, i] = { gone: [C.card2, C.sub, 'WifiOff'], off: [C.card2, C.ink, 'Power'], ok: [`${C.ok}2b`, C.ok, h.mode === 'cool' ? 'Snowflake' : 'Fire'], wait: [`${C.cool}33`, C.cool, 'TimerSand'], run: h.mode === 'cool' ? [C.cool, '#0c2a35', 'Snowflake'] : [C.heat, '#33160a', 'Fire'] }[h.state];
-    return `<button style="flex:none;display:flex;align-items:center;gap:6px;min-height:44px;font-size:15px;font-weight:600;border-radius:999px;padding:0 14px 0 10px;background:${bg};color:${fg}" aria-label="Heat pump, open climate" ${this.on(() => this.go('climate'))}>${ic(i, 20)}${h.now != null ? `${Math.round(h.now)}°` : 'Offline'}</button>`;
+    return `<button style="flex:none;display:flex;align-items:center;gap:6px;min-height:44px;font-size:15px;font-weight:600;border-radius:999px;padding:0 10px;background:${bg};color:${fg}" aria-expanded="${open}" aria-label="${esc(r.name)} temperature" ${this.on(() => { this.openPanels[k] = !open; })}>${ic(i, 20)}${h.now != null ? `${Math.round(h.now)}°` : 'Offline'}${ic(open ? 'ChevronUp' : 'ChevronDown', 18)}</button>`;
+  }
+  heatPanel(r) {
+    const h = r.heat; if (!h || !this.isOpen(`${r.name}he`)) return '<div hidden></div>'; // keeps the rows below in place
+    return `<div class="fine" style="flex-direction:row;align-items:center;gap:10px"><div style="flex:1;min-width:0"><div style="font-weight:600;line-height:1.25">Heat pump</div><div style="font-size:14px;line-height:1.3;color:${this.heatColor(h)}">${h.text}</div><button style="font-size:14px;color:${C.lamp};min-height:32px;text-align:left" ${this.on(() => this.go('climate'))}>Heat, cool or off</button></div>${h.target != null && h.state !== 'gone' ? this.stepper(r.name, h) : ''}</div>`;
   }
   scene(r) {
     const k = this.sky, f = FURNITURE[r.picture] || FURNITURE.sofa, lit = Math.min(1, r.l / 70), wash = r.l / 100 * 0.42, day = this.day ? 0.12 + (100 - r.s) / 100 * 0.3 : 0;
@@ -365,7 +385,7 @@ class HomeDashboard extends HTMLElement {
   }
   roomCard(cfg) {
     const r = this.room(cfg);
-    return `<section class="card" aria-label="${esc(r.name)}">${this.scene(r)}<div style="padding:12px 14px 14px;display:flex;flex-direction:column;gap:14px"><div style="display:flex;align-items:center;gap:10px"><h3 style="flex:1;min-width:0;font-size:20px;line-height:1.2">${esc(r.name)}</h3>${this.heatChip(r.heat)}</div>${cfg.shades ? this.shades(r) : ''}${cfg.lights ? this.lights(r) : ''}${this.music(r)}</div></section>`;
+    return `<section class="card" aria-label="${esc(r.name)}">${this.scene(r)}<div style="padding:12px 14px 14px;display:flex;flex-direction:column;gap:14px"><div style="display:flex;align-items:center;gap:10px"><h3 style="flex:1;min-width:0;font-size:20px;line-height:1.2">${esc(r.name)}</h3>${this.heatChip(r)}</div>${this.heatPanel(r)}${cfg.shades ? this.shades(r) : ''}${cfg.lights ? this.lights(r) : ''}${this.music(r)}</div></section>`;
   }
 
   // --- Now
@@ -433,12 +453,10 @@ class HomeDashboard extends HTMLElement {
       const why = a.standby ? 'Not in charge yet. Units run as you set them.' : auto ? (lead ? `${nm(lead)} leads: ${mode === 'cool' ? 'cooling' : 'heating'}` : 'Every room is at its target') : live ? `Set to ${mode} by hand` : 'Off';
       const first = (what, run) => (a.standby ? this.ask(`Let ${g.name} take control?`, `${what} The group will start running these heat pumps. Old automations for these rooms should be off first.`, 'Take control', run) : run());
       const rooms = a.members.map((m, i) => {
-        const u = this.st(m.climate_entity), h = this.member(s, m, u), sc = { run: h.mode === 'cool' ? C.cool : C.heat, wait: h.wants === 'heat' ? C.heat : C.cool, ok: C.ok, off: C.sub, gone: C.sub }[h.state], x = pos(h.now ?? h.target), y = pos(h.target), top = auto && m.id === a.driving_member, key = `t:${id}:${m.id}`;
-        const bump = (d) => () => { const v = clamp(h.target + d, 60, 85); this.hold(key, v, 15000); clearTimeout(this[`w${key}`]); this[`w${key}`] = setTimeout(() => { svc('set_target_temperature', { member_id: m.id, temperature: v }); if (a.standby && h.on) this.call('climate', 'set_temperature', { entity_id: m.climate_entity, temperature: v }); }, 900); };
+        const u = this.st(m.climate_entity), h = this.member(s, m, u), sc = this.heatColor(h), x = pos(h.now ?? h.target), y = pos(h.target), top = auto && m.id === a.driving_member;
         const badge = `flex:none;width:36px;height:44px;display:flex;align-items:center;justify-content:center`, dot = `width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700;background:${top || (!auto && h.on) ? C.ink : C.card2};color:${top || (!auto && h.on) ? '#182c30' : C.ink}`;
         const left = !auto && !a.standby && m.is_available ? `<button style="${badge}" aria-label="Turn ${esc(nm(m))} ${h.on ? 'off' : 'on'}" ${this.on(() => svc('set_member_power', { member_id: m.id, on: !h.on }))}><span style="${dot}">${ic('Power', 18)}</span></button>` : `<span style="${badge}"><span style="${dot}">${m.priority ?? i + 1}</span></span>`;
-        const sq = 'width:44px;height:44px;display:flex;align-items:center;justify-content:center';
-        return `<div style="padding:12px 0;${i ? `border-top:1px solid ${C.line}` : ''}"><div style="display:flex;align-items:center;gap:8px">${left}<div style="flex:1;min-width:0"><div style="font-size:17px;font-weight:600;line-height:1.2">${esc(nm(m))}</div><div style="font-size:14px;line-height:1.3;color:${sc}">${h.text}</div></div><div style="flex:none;display:flex;align-items:center;border-radius:16px;background:${C.card2};color:${sc}"><button aria-label="Lower ${esc(nm(m))} target" ${this.on(bump(-1))} style="${sq}">${ic('Minus', 20)}</button><span style="width:36px;text-align:center;font-size:20px;font-weight:600;color:${C.ink}">${h.target}°</span><button aria-label="Raise ${esc(nm(m))} target" ${this.on(bump(1))} style="${sq}">${ic('Plus', 20)}</button></div></div>
+        return `<div style="padding:12px 0;${i ? `border-top:1px solid ${C.line}` : ''}"><div style="display:flex;align-items:center;gap:8px">${left}<div style="flex:1;min-width:0"><div style="font-size:17px;font-weight:600;line-height:1.2">${esc(nm(m))}</div><div style="font-size:14px;line-height:1.3;color:${sc}">${h.text}</div></div>${this.stepper(nm(m), h)}</div>
 <div aria-hidden="true" style="position:relative;height:26px;margin:10px 4px 0 44px"><div style="position:absolute;left:0;right:0;top:3px;height:8px;border-radius:9px;background:linear-gradient(90deg,#5fb8e8,#9bdca0 45%,#ffcb6b 65%,#ff7a45);opacity:.38"></div><div style="position:absolute;top:3px;height:8px;border-radius:9px;left:${Math.min(x, y)}%;width:${Math.abs(x - y)}%;background:${h.state === 'run' ? sc : h.state === 'wait' ? `repeating-linear-gradient(90deg,${sc} 0 5px,transparent 5px 9px)` : 'transparent'}"></div>${h.now != null ? `<span style="position:absolute;top:-1px;left:${x}%;width:16px;height:16px;margin-left:-8px;border-radius:50%;background:#fff;box-shadow:0 1px 4px #0009"></span><span style="position:absolute;top:16px;left:${x}%;transform:translateX(-50%);font-size:13px;line-height:1;color:${C.sub}">${Math.round(h.now)}°</span>` : ''}<span style="position:absolute;top:0;left:${y}%;width:4px;height:14px;margin-left:-2px;border-radius:2px;background:${C.lamp}"></span></div></div>`;
       }).join('');
       return `<section class="card" aria-label="${esc(g.name)}"><div style="position:relative;padding:14px 14px 16px 16px;background:${bg};color:${fg};overflow:hidden"><svg viewBox="0 0 358 92" width="100%" height="100%" preserveAspectRatio="none" aria-hidden="true" style="position:absolute;inset:0"><path d="M0 70 C60 44 110 92 180 66 S300 44 358 66 V92 H0Z" fill="#fff" fill-opacity=".13"/><path d="M0 82 C70 60 120 98 200 78 S310 66 358 82 V92 H0Z" fill="#fff" fill-opacity=".16"/></svg><div style="position:relative;display:flex;align-items:center;gap:8px"><h2 style="flex:1;min-width:0;font-size:20px;line-height:1.15">${esc(g.name)}</h2><button aria-pressed="${!!auto}" aria-label="${esc(g.name)} automatic" ${this.on(() => first('Automatic picks heat or cool from the highest priority room that needs it.', () => svc('set_automation', { enabled: !auto })))} style="display:flex;align-items:center;gap:7px;font-size:14px;font-weight:600;min-height:44px;padding:0 4px">Auto<span style="position:relative;width:42px;height:25px;border-radius:99px;background:${auto ? '#26120a' : '#00000055'}"><span style="position:absolute;top:3px;left:${auto ? 20 : 3}px;width:19px;height:19px;border-radius:50%;background:#fff"></span></span></button><div role="group" aria-label="Group mode" style="display:flex;padding:3px;border-radius:99px;background:#0000002e">${[['cool', 'Snowflake', '#1d73ad'], ['heat', 'Fire', '#d4491f']].map(([m, i, c]) => `<button aria-label="${m === 'heat' ? 'Heat' : 'Cool'}" aria-pressed="${mode === m}" ${this.on(() => first(`This sets the whole group to ${m}.`, () => (mode === m && !auto ? this.call('climate', 'set_hvac_mode', { entity_id: id, hvac_mode: 'off' }) : svc('set_mode', { mode: m }))))} style="width:44px;height:44px;border-radius:99px;display:flex;align-items:center;justify-content:center;${mode === m ? `background:#fff;color:${c}` : ''}">${ic(i, 22)}</button>`).join('')}</div></div><div style="position:relative;font-size:15px;line-height:1.3">${esc(why)}</div></div><div style="padding:2px 14px 6px 14px">${rooms}</div></section>`;
