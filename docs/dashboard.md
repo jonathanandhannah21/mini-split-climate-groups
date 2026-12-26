@@ -44,7 +44,16 @@ cameras:
 batteries: [{name: Front lock, entity: sensor.front_lock_battery, note: AA}]
 ```
 
-Other keys: `blanks`, `lightTiles`, `laundry`, `dogs`, `otherDoors`, `offline`,
+A laundry room opens its machines when tapped in the house:
+
+```yaml
+blanks:
+  - {name: Laundry, icon: WashingMachine, floor: 0, w: 62, laundry: true, climate: climate.laundry}
+laundry:
+  - {name: Washer, icon: WashingMachine, status: sensor.washer_status, remaining: sensor.washer_remaining, typical: 60}
+```
+
+Other keys: `lightTiles`, `dogs`, `otherDoors`, `offline`,
 `planned`, `links`, `hints`, `lowBattery`.
 
 Camera history is read from Home Assistant only while the Cameras view is open,
