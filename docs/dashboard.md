@@ -60,7 +60,8 @@ A blank space can also hold shortcuts to other pages, for example
 `lock` shows as not connected; add `noLock: true` if it has none. `at: left` stands a door against the
 left wall of its room.
 
-In `laundry`, `under: Washer` draws a machine beneath the one it names, and
+Add `kitchenette: true` to the laundry space to draw a counter, sink and fridge
+beside the machines. In `laundry`, `under: Washer` draws a machine beneath the one it names, and
 `storage: true` draws a drawer beneath it.
 
 `solar: {entity: sensor.solar_power}` draws solar panels on the roof. They light up
