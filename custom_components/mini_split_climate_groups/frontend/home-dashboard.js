@@ -490,15 +490,11 @@ class HomeDashboard extends HTMLElement {
     return `<div style="position:relative;padding:22px 18px 0"><svg viewBox="0 0 390 120" preserveAspectRatio="none" aria-hidden="true" style="position:absolute;left:0;right:0;bottom:92px;width:100%;height:120px"><path d="M0 70 Q60 20 120 54 T250 40 T390 60 V120 H0Z" fill="${this.sky.ridge}" fill-opacity=".55"/><path d="M0 120 L0 60 L10 34 L20 60 L28 120Z M366 120 L372 52 L382 22 L390 50 V120Z" fill="${this.day ? '#3f7a52' : '#1c3a3b'}"/></svg><div style="position:relative;width:34%;margin-left:52%;height:16px;border:2px solid #f6ead6;border-bottom:0;background:repeating-linear-gradient(90deg,transparent 0 10px,#f6ead6 10px 12px)"></div><div style="position:relative;height:9px;margin:0 -6px;border-radius:3px 3px 0 0;background:#f6ead6"></div><div style="position:relative;background:#f6ead6;padding:0 4px 4px;display:flex;flex-direction:column;gap:4px">${F.slice(0, last).map((_, i) => fl(i)).join('')}</div><div style="position:relative;background:#4b3527;margin:0 -18px;padding:0 18px 12px;border-top:6px solid #55704a"><div style="background:#cdbfa8;padding:4px;display:flex">${fl(last)}</div></div></div>`;
   }
   alarm() { const s = this.st(this.cfg.alarm)?.state; return { s, off: s === 'disarmed', gone: GONE.includes(s), text: { disarmed: 'Alarm off', armed_home: 'Alarm on, home', armed_away: 'Alarm on, away', armed_night: 'Alarm on, night', arming: 'Alarm is arming', pending: 'Alarm: enter now', triggered: 'ALARM' }[s] || 'Alarm offline' }; }
-  openDoors() { return (this.cfg.doors || []).filter((d) => this.st(d.door)?.state === 'on'); }
   lowBatteries() { return (this.cfg.batteries || []).map((b) => ({ ...b, v: parseFloat(this.st(b.entity)?.state) })).filter((b) => !isNaN(b.v) && b.v >= 0 && b.v <= (this.cfg.lowBattery ?? 15)).sort((a, b) => a.v - b.v); }
   pills() {
     const P = [], add = (i, t, c, f) => P.push(`<button class="pill" style="background:#12282cf2;color:${c}" ${this.on(f)}>${ic(i, 20)}<span>${esc(t)}</span></button>`);
     const a = this.alarm(), show = (n) => () => { if (n) this.sel = n; else this.go('security'); }, laundry = (this.cfg.blanks || []).find((b) => b.laundry)?.name;
     if (!a.off && !a.gone) { const hot = ['triggered', 'pending'].includes(a.s); add(hot ? 'Bell' : a.s === 'armed_away' ? 'ShieldLock' : 'ShieldHome', a.text, hot ? C.heat : C.ok, show()); }
-    const since = (e) => ago(Date.now() - new Date(this.st(e).last_changed));
-    for (const d of this.openDoors()) add('DoorOpen', `${d.name} door open, ${since(d.door)}`, C.heat, show(d.room));
-    for (const d of this.cfg.otherDoors || []) if (this.st(d.entity)?.state === 'on') add('DoorOpen', `${d.name} open, ${since(d.entity)}`, C.heat, show());
     for (const l of this.cfg.laundry || []) { const m = this.machine(l); if (m.state === 'run') add(l.icon || 'WashingMachine', m.min ? `${l.name} ${m.min} min` : `${l.name} running`, C.cool, show(laundry)); }
     return P.length ? `<div class="pills" style="padding:10px 16px 0">${P.join('')}</div>` : '';
   }
