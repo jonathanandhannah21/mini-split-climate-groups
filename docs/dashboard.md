@@ -57,7 +57,7 @@ laundry:
 A blank space can also hold shortcuts to other pages, for example
 `links: [{name: Circuit breakers, icon: Flash, path: /my-power-page}]`. A door with
 `garage: true` is drawn as a roll-up door. A door without a
-`lock` shows as not connected; add `noLock: true` if it has none. `at: left` or `at: right` stands a door against the
+`lock` shows as not connected; add `noLock: true` if it has none. `at: left` or `at: right` stands a door against
 that wall of its room.
 
 Add `kitchenette: true` to the laundry space to draw a counter, sink and fridge
@@ -71,7 +71,17 @@ With `picture: openplan`, a room is drawn with its front door, couch, dining tab
 and kitchen. Give a light `spot: door`, `couch`, `table` or `kitchen` to tie it to
 one lamp, and a shade `spot: couch` or `table` to tie it to one window.
 
-Other keys: `lightTiles`, `dogs`, `otherDoors`, `offline`,
+Lights that belong to no room card go in `lightTiles`, shown under the rooms of their floor.
+`entities` puts several dimmers on one slider, and a `switch` becomes an on/off button. A
+blank space can show switches on its own card with `switches: [{name: Lights, entity: switch.garage}]`.
+
+```yaml
+lightTiles:
+  - {name: Bathroom, floor: 0, entities: [light.bath_ceiling, light.bath_mirror]}
+  - {name: Back deck, floor: 1, entity: switch.back_deck}
+```
+
+Other keys: `dogs`, `otherDoors`, `offline`,
 `planned`, `links`, `hints`, `lowBattery`.
 
 Camera history is read from Home Assistant only while the Cameras view is open,

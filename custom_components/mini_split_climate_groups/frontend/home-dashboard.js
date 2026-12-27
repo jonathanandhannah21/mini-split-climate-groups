@@ -452,7 +452,7 @@ ${door}
     if (b.laundry) return this.laundryCard(b);
     const r = { ...b, heat: this.unit(b) }, D = this.doorsOf(b.name), n = D.length;
     const pic = D.map((d, i) => { const w = d.garage ? 180 : 70, h = 124; return `<div style="position:relative;width:${w}px;height:${h}px;margin-bottom:22px">${this.doorArt(d, this.door(d).open, w, h)}${d.garage && this.door(d).open ? `<span style="position:absolute;left:0;right:0;bottom:4px;display:flex;justify-content:center;color:#39474b">${ic('Car', 72)}</span>` : ''}</div>`; }).join('');
-    return `<section class="card" aria-label="${esc(b.name)}"><div aria-hidden="true" style="height:172px;display:flex;align-items:flex-end;justify-content:center;gap:24px;background:linear-gradient(transparent 146px,#6d655c 146px),${this.day ? '#8fa9ad' : '#3a5157'}">${pic}</div><div style="padding:12px 14px 16px;display:flex;flex-direction:column;gap:14px"><div style="display:flex;align-items:center;gap:10px;min-height:44px"><h3 style="flex:1;min-width:0;font-size:20px;line-height:1.2">${esc(b.name)}</h3>${this.heatChip(r)}</div>${this.heatPanel(r)}${this.doorRows(b.name)}${(b.links || []).map((l) => `<button aria-label="${esc(l.name)}" ${this.on(() => this.leave(l.path))} style="display:flex;align-items:center;gap:12px;min-height:56px;padding:6px 12px;border-radius:18px;background:${C.card2};text-align:left">${orb(l.icon || 'Flash', C.lamp, 40)}<span style="flex:1;min-width:0;font-weight:600">${esc(l.name)}</span>${ic('ChevronRight', 22)}</button>`).join('')}</div></section>`;
+    return `<section class="card" aria-label="${esc(b.name)}"><div aria-hidden="true" style="height:172px;display:flex;align-items:flex-end;justify-content:center;gap:24px;background:linear-gradient(transparent 146px,#6d655c 146px),${this.day ? '#8fa9ad' : '#3a5157'}">${pic}</div><div style="padding:12px 14px 16px;display:flex;flex-direction:column;gap:14px"><div style="display:flex;align-items:center;gap:10px;min-height:44px"><h3 style="flex:1;min-width:0;font-size:20px;line-height:1.2">${esc(b.name)}</h3>${this.heatChip(r)}</div>${this.heatPanel(r)}${this.doorRows(b.name)}${(b.switches || []).map((s) => this.lightTile(s)).join('')}${(b.links || []).map((l) => `<button aria-label="${esc(l.name)}" ${this.on(() => this.leave(l.path))} style="display:flex;align-items:center;gap:12px;min-height:56px;padding:6px 12px;border-radius:18px;background:${C.card2};text-align:left">${orb(l.icon || 'Flash', C.lamp, 40)}<span style="flex:1;min-width:0;font-weight:600">${esc(l.name)}</span>${ic('ChevronRight', 22)}</button>`).join('')}</div></section>`;
   }
 
   // --- laundry: minutes left may be a number, h:mm, or the time it finishes
@@ -552,11 +552,22 @@ ${door}
   }
 
   // --- Rooms
+  /** A light outside the room cards: one dimmer bar for all its entities, or an on/off row for a switch. */
+  lightTile(t) {
+    const ids = (t.entities || [t.entity]).filter((e) => this.st(e)), live = ids.filter((e) => this.up(e)), k = `tile:${ids.join()}`; if (!ids.length) return '';
+    const on = live.filter((e) => this.st(e).state === 'on');
+    if (ids[0].startsWith('switch.')) {
+      const lit = this.now(k, on.length > 0);
+      return `<button aria-pressed="${lit}" aria-label="${esc(t.name)}" ${live.length ? this.on(() => { this.hold(k, !lit); this.call('switch', lit ? 'turn_off' : 'turn_on', { entity_id: live }); }) : 'disabled'} style="display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:6px 14px 6px 12px;border-radius:18px;background:${C.card2};text-align:left">${orb(lit ? 'LightbulbOn' : 'LightbulbOutline', lit ? C.lamp : C.sub, 40)}<b style="flex:1;min-width:0;font-weight:600">${esc(t.name)}</b><span style="color:${lit ? C.lamp : C.sub}">${!live.length ? 'Offline' : lit ? 'On' : 'Off'}</span></button>`;
+    }
+    const v = this.now(k, on.length ? Math.max(1, Math.round(avg(on.map((e) => (this.st(e).attributes.brightness ?? 255) / 2.55)))) : 0);
+    return this.bar(`${t.name} lights`, v ? 'LightbulbOn' : 'LightbulbOutline', v, !live.length ? 'Offline' : v ? `${v}%` : 'Off', 'linear-gradient(90deg,#8a5a22,#c9822f)', { name: t.name, show: (x) => this.hold(k, x), done: (x) => this.call('light', x ? 'turn_on' : 'turn_off', x ? { entity_id: ids, brightness_pct: x } : { entity_id: ids }) });
+  }
   view_rooms() {
     const F = this.cfg.floors || [], cur = this.floor ?? this.cfg.rooms.find((r) => r.music)?.floor ?? 0;
-    const extra = (this.cfg.lightTiles || []).filter((t) => t.floor === cur && t.entity && this.st(t.entity));
+    const extra = (this.cfg.lightTiles || []).filter((t) => t.floor === cur).map((t) => this.lightTile(t)).filter(Boolean);
     const wash = (this.cfg.blanks || []).filter((b) => this.tapSpace(b) && b.floor === cur);
-    return `<div class="wrap multi">${this.head('Rooms', 'Tap a scene, or the sliders button to fine-tune')}<main><div class="seg" role="group" aria-label="Floor">${F.map((f, i) => `<button aria-pressed="${i === cur}" ${this.on(() => { this.floor = i; })}>${esc(f)}</button>`).join('')}</div><div class="cols">${this.cfg.rooms.filter((r) => r.floor === cur).map((r) => this.roomCard(r)).join('')}${wash.map((b) => this.spaceCard(b)).join('')}</div>${extra.length ? this.h2('Lights only') + extra.map((t) => { const s = this.st(t.entity), v = this.now(t.entity, s.state === 'on' ? Math.round((s.attributes.brightness ?? 255) / 2.55) : 0); return this.bar(`${t.name} lights`, 'LightbulbOn', v, v ? `${v}%` : 'Off', 'linear-gradient(90deg,#8a5a22,#c9822f)', { name: t.name, show: (x) => this.hold(t.entity, x), done: (x) => this.call('light', x ? 'turn_on' : 'turn_off', x ? { entity_id: t.entity, brightness_pct: x } : { entity_id: t.entity }) }); }).join('') : ''}</main></div>`;
+    return `<div class="wrap multi">${this.head('Rooms', 'Tap a scene, or the sliders button to fine-tune')}<main><div class="seg" role="group" aria-label="Floor">${F.map((f, i) => `<button aria-pressed="${i === cur}" ${this.on(() => { this.floor = i; })}>${esc(f)}</button>`).join('')}</div><div class="cols">${this.cfg.rooms.filter((r) => r.floor === cur).map((r) => this.roomCard(r)).join('')}${wash.map((b) => this.spaceCard(b)).join('')}</div>${extra.length ? this.h2('More lights') + extra.join('') : ''}</main></div>`;
   }
 
   // --- Climate
