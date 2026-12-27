@@ -45,6 +45,9 @@ cameras:
 batteries: [{name: Front lock, entity: sensor.front_lock_battery, note: AA}]
 ```
 
+For top-down shades, `top` and `bottom` in `shade_scenes` add **Top** and **Bottom**
+buttons in place of Privacy.
+
 A laundry room opens its machines when tapped in the house:
 
 ```yaml

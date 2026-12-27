@@ -15,6 +15,8 @@ const ICON = {
   DogSide: 'M19,3L15,7L18,10L19,9L20,10L22,8L19,5V3M3,7L2,8L5,11V14L4,15V21H6V18L8,15H15V21H17V11L14,8L13,9H5L3,7Z',
   DoorClosed: 'M16,11H18V13H16V11M12,3H19C20.11,3 21,3.89 21,5V19H22V21H2V19H10V5C10,3.89 10.89,3 12,3M12,5V19H19V5H12Z',
   DoorOpen: 'M12,3C10.89,3 10,3.89 10,5H3V19H2V21H22V19H21V5C21,3.89 20.11,3 19,3H12M12,5H19V19H12V5M5,11H7V13H5V11Z',
+  ShadeTopLight: 'M3 3H21V21H3V3M5 5V11H19V5H5Z',
+  ShadeBottomLight: 'M3 3H21V21H3V3M5 13V19H19V13H5Z',
   EyeOffOutline: 'M2,5.27L3.28,4L20,20.72L18.73,22L15.65,18.92C14.5,19.3 13.28,19.5 12,19.5C7,19.5 2.73,16.39 1,12C1.69,10.24 2.79,8.69 4.19,7.46L2,5.27M12,9A3,3 0 0,1 15,12C15,12.35 14.94,12.69 14.83,13L11,9.17C11.31,9.06 11.65,9 12,9M12,4.5C17,4.5 21.27,7.61 23,12C22.18,14.08 20.79,15.88 19,17.19L17.58,15.76C18.94,14.82 20.06,13.54 20.82,12C19.17,8.64 15.76,6.5 12,6.5C10.91,6.5 9.84,6.68 8.84,7L7.3,5.47C8.74,4.85 10.33,4.5 12,4.5M3.18,12C4.83,15.36 8.24,17.5 12,17.5C12.69,17.5 13.37,17.43 14,17.29L11.72,15C10.29,14.85 9.15,13.71 9,12.28L5.6,8.87C4.61,9.72 3.78,10.78 3.18,12Z',
   Fire: 'M17.66 11.2C17.43 10.9 17.15 10.64 16.89 10.38C16.22 9.78 15.46 9.35 14.82 8.72C13.33 7.26 13 4.85 13.95 3C13 3.23 12.17 3.75 11.46 4.32C8.87 6.4 7.85 10.07 9.07 13.22C9.11 13.32 9.15 13.42 9.15 13.55C9.15 13.77 9 13.97 8.8 14.05C8.57 14.15 8.33 14.09 8.14 13.93C8.08 13.88 8.04 13.83 8 13.76C6.87 12.33 6.69 10.28 7.45 8.64C5.78 10 4.87 12.3 5 14.47C5.06 14.97 5.12 15.47 5.29 15.97C5.43 16.57 5.7 17.17 6 17.7C7.08 19.43 8.95 20.67 10.96 20.92C13.1 21.19 15.39 20.8 17.03 19.32C18.86 17.66 19.5 15 18.56 12.72L18.43 12.46C18.22 12 17.66 11.2 17.66 11.2M14.5 17.5C14.22 17.74 13.76 18 13.4 18.1C12.28 18.5 11.16 17.94 10.5 17.28C11.69 17 12.4 16.12 12.61 15.23C12.78 14.43 12.46 13.77 12.33 13C12.21 12.26 12.23 11.63 12.5 10.94C12.69 11.32 12.89 11.7 13.13 12C13.9 13 15.11 13.44 15.37 14.8C15.41 14.94 15.43 15.08 15.43 15.23C15.46 16.05 15.1 16.95 14.5 17.5H14.5Z',
   Flash: 'M7,2V13H10V22L17,10H13L17,2H7Z',
@@ -372,23 +374,25 @@ ${door}
   isOpen(k) { return !!this.openPanels[k]; }
   section(r, key, title, icon, color, status, buttons, fine, hint) {
     const k = r.name + key, open = this.isOpen(k), hot = key === 'sh' ? '#ecdcc0' : C.lamp;
-    const b = buttons.map(([label, i, hit, f]) => `<button class="sc" aria-pressed="${!!hit}" aria-label="${esc(r.name)} ${title.toLowerCase()}: ${label}" ${f ? this.on(f) : 'disabled'} style="${hit ? `background:${hot};color:#2a1c05` : ''}">${ic(i, 22)}${label}</button>`).join('');
+    const b = buttons.map(([label, i, hit, f]) => `<button class="sc" aria-pressed="${!!hit}" aria-label="${esc(r.name)} ${title.toLowerCase()}: ${label}" ${f ? this.on(f) : 'disabled'} style="${hit ? `background:${hot};color:#2a1c05` : ''}">${ic(i, 22)}${label.replace(' light', '')}</button>`).join('');
     return `<div class="sec"><div class="sh"><span style="color:${color}">${ic(icon, 19)}</span><b>${title}</b><span>${status}</span></div><div class="btns">${b}<button class="tune" aria-expanded="${open}" aria-label="Adjust each ${esc(r.name)} ${key === 'sh' ? 'shade' : 'light'}" ${fine ? this.on(() => { this.openPanels[k] = !open; }) : 'disabled'} style="${open ? `background:${hot};color:#2a1c05` : ''}">${ic('TuneVariant', 24)}</button></div>${open && fine ? `<div class="fine">${fine}</div>` : ''}${hint ? `<p class="note" style="padding:0">${esc(hint)}</p>` : ''}</div>`;
   }
   shades(r) {
     const { shades, sv, tv } = r, n = shades.length, live = shades.some((s) => this.up(s.entity)), sc = r.shade_scenes || {}, key = `scene:${r.name}`;
     const open = n && sv.every((v) => v < 4) && tv.every((v) => v < 4), closed = n && sv.every((v) => v > 96) && tv.every((v) => v < 4), held = this.now(key, null);
-    const hit = held || (open ? 'Open' : closed ? 'Closed' : null);
+    const hit = held || (open ? 'Open' : closed ? 'Closed' : sc.top && n && sv.every((v, i) => v > 96 && tv[i] > 4) ? 'Top light' : sc.bottom && n && sv.every((v, i) => v > 4 && v < 96 && tv[i] < 4) ? 'Bottom light' : null);
     const run = (name, pos) => () => {
       this.hold(key, name, 90000);
-      if (sc[name.toLowerCase()]) this.call('scene', 'turn_on', { entity_id: sc[name.toLowerCase()] });
+      const id = sc[name.toLowerCase().replace(' light', '')];
+      if (id) this.call('scene', 'turn_on', { entity_id: id });
       else this.call('cover', 'set_cover_position', { entity_id: shades.map((s) => s.entity), position: pos });
     };
     const txt = (v) => (v < 4 ? 'Open' : v > 96 ? 'Closed' : `${v}%`);
-    const status = !n ? 'Not connected' : !live ? 'Offline' : open ? 'Open' : closed ? 'Closed' : sv.every((v) => v === sv[0]) && !tv.some((v) => v > 3) ? `${sv[0]}% down` : 'Mixed';
+    const status = !n ? 'Not connected' : !live ? 'Offline' : open ? 'Open' : closed ? 'Closed' : /light/.test(hit) ? hit : sv.every((v) => v === sv[0]) && !tv.some((v) => v > 3) ? `${sv[0]}% down` : 'Mixed';
     const g = `linear-gradient(${this.sky.sky[0]},${this.sky.sky[1]} 62%,${this.sky.hill} 63%)`;
     const fine = live && `<div class="wins">${shades.map((s, i) => { const h = Math.max(8, sv[i] - tv[i]); return `<div><div class="win" style="background:${g}" ${this.slider({ label: `${r.name} shade ${s.name}, percent down`, value: sv[i], tall: true, show: (v) => this.hold(s.entity, v, 90000), done: (v) => { delete this.held[key]; this.call('cover', 'set_cover_position', { entity_id: s.entity, position: 100 - v }); } })}><span style="position:absolute;left:0;right:0;top:${tv[i]}%;height:${h}%;background:repeating-linear-gradient(#ecdcc0 0 7px,#c9b592 7px 8px);border-bottom:7px solid #8a6d4a"></span></div>${esc(s.name)}<i>${this.up(s.entity) ? txt(sv[i]) : 'Offline'}</i></div>`; }).join('')}</div>`;
-    const b = [['Open', 'BlindsOpen', 100], ['Privacy', 'EyeOffOutline', 40], ['Closed', 'RollerShadeClosed', 0]].map(([l, i, p]) => [l, i, hit === l, live && (l !== 'Privacy' || sc.privacy || !Object.keys(sc).length) ? run(l, p) : null]);
+    const mid = [sc.top && ['Top light', 'ShadeTopLight', 0], sc.bottom && ['Bottom light', 'ShadeBottomLight', 50]].filter(Boolean);
+    const b = [['Open', 'BlindsOpen', 100], ...(mid.length ? mid : [['Privacy', 'EyeOffOutline', 40]]), ['Closed', 'RollerShadeClosed', 0]].map(([l, i, p]) => [l, i, hit === l, live && (l !== 'Privacy' || sc.privacy || !Object.keys(sc).length) ? run(l, p) : null]);
     return this.section(r, 'sh', 'Shades', 'RollerShade', '#ecdcc0', status, b, fine, n ? '' : this.cfg.hints?.shades);
   }
   lights(r) {
