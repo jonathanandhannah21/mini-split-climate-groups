@@ -537,11 +537,13 @@ ${door}
   }
   alarm() { const s = this.st(this.cfg.alarm)?.state; return { s, off: s === 'disarmed', gone: GONE.includes(s), text: { disarmed: 'Alarm off', armed_home: 'Alarm on, home', armed_away: 'Alarm on, away', armed_night: 'Alarm on, night', arming: 'Alarm is arming', pending: 'Alarm: enter now', triggered: 'ALARM' }[s] || 'Alarm offline' }; }
   lowBatteries() { return (this.cfg.batteries || []).map((b) => ({ ...b, v: parseFloat(this.st(b.entity)?.state) })).filter((b) => !isNaN(b.v) && b.v >= 0 && b.v <= (this.cfg.lowBattery ?? 15)).sort((a, b) => a.v - b.v); }
-  /** Trash day by the phone's own date; every other week is recycling too, counted from one known recycling day. */
+  /** The day before a pickup. The sensors list their pickup dates as attributes (Waste Collection Schedule). */
   trash() {
-    const t = this.cfg.trash, now = new Date(); if (!t || now.getDay() !== (t.day ?? 0)) return '';
-    const known = Date.parse(t.recycling), weeks = Math.round((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - known) / 6048e5), both = !isNaN(known) && weeks % 2 === 0;
-    return `<div class="pill" role="note" style="background:#12282cf2;color:${both ? C.cool : C.ink}">${ic(both ? 'Recycle' : 'TrashCan', 20)}<span>${both ? 'Trash and recycling day' : 'Trash day'}</span></div>`;
+    const c = this.cfg.trash; if (!c) return '';
+    const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + 1);
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`, due = (id) => !!this.st(id)?.attributes[key];
+    const bin = due(c.garbage), blue = due(c.recycling); if (!bin && !blue) return '';
+    return `<div class="pill" role="note" style="background:#12282cf2;color:${blue ? C.cool : C.ink}">${ic(blue ? 'Recycle' : 'TrashCan', 20)}<span>${bin && blue ? 'Trash and recycling' : blue ? 'Recycling' : 'Trash'} tomorrow</span></div>`;
   }
   pills() {
     const P = [], add = (i, t, c, f) => P.push(`<button class="pill" style="background:#12282cf2;color:${c}" ${this.on(f)}>${ic(i, 20)}<span>${esc(t)}</span></button>`);
