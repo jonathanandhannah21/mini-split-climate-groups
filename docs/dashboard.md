@@ -51,7 +51,7 @@ A laundry room opens its machines when tapped in the house:
 blanks:
   - {name: Laundry, icon: WashingMachine, floor: 0, w: 62, laundry: true, climate: climate.laundry}
 laundry:
-  - {name: Washer, icon: WashingMachine, status: sensor.washer_status, remaining: sensor.washer_remaining, typical: 60}
+  - {name: Washer, icon: WashingMachine, status: sensor.washer_status, remaining: sensor.washer_remaining, total: sensor.washer_total}
 ```
 
 A blank space can also hold shortcuts to other pages, for example
@@ -59,6 +59,9 @@ A blank space can also hold shortcuts to other pages, for example
 `garage: true` is drawn as a roll-up door. A door without a
 `lock` shows as not connected; add `noLock: true` if it has none. `at: left` or `at: right` stands a door against
 that wall of its room.
+
+`total` is the length of the whole cycle and fills the ring; without such a sensor, give
+`typical: 60` in minutes.
 
 Add `kitchenette: true` to the laundry space to draw a counter, sink and fridge
 beside the machines. In `laundry`, `under: Washer` draws a machine beneath the one it names, and
