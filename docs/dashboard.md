@@ -73,6 +73,9 @@ beside the machines. In `laundry`, `under: Washer` draws a machine beneath the o
 `solar: {entity: sensor.solar_power}` draws solar panels on the roof. They light up
 while generating, and tapping them opens the energy page (or `path`).
 
+`trash: {day: 0, recycling: '2030-01-06'}` shows a trash day pill on that weekday (0 is
+Sunday). `recycling` is any one day that had recycling; every second week from it says so.
+
 With `picture: openplan`, a room is drawn with its front door, couch, dining table
 and kitchen. Give a light `spot: door`, `couch`, `table` or `kitchen` to tie it to
 one lamp, and a shade `spot: couch` or `table` to tie it to one window.

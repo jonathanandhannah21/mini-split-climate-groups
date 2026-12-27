@@ -15,6 +15,8 @@ const ICON = {
   DogSide: 'M19,3L15,7L18,10L19,9L20,10L22,8L19,5V3M3,7L2,8L5,11V14L4,15V21H6V18L8,15H15V21H17V11L14,8L13,9H5L3,7Z',
   DoorClosed: 'M16,11H18V13H16V11M12,3H19C20.11,3 21,3.89 21,5V19H22V21H2V19H10V5C10,3.89 10.89,3 12,3M12,5V19H19V5H12Z',
   DoorOpen: 'M12,3C10.89,3 10,3.89 10,5H3V19H2V21H22V19H21V5C21,3.89 20.11,3 19,3H12M12,5H19V19H12V5M5,11H7V13H5V11Z',
+  TrashCan: 'M9,3V4H4V6H5V19A2,2 0 0,0 7,21H17A2,2 0 0,0 19,19V6H20V4H15V3H9M9,8H11V17H9V8M13,8H15V17H13V8Z',
+  Recycle: 'M21.82,15.42L19.32,19.75C18.83,20.61 17.92,21.06 17,21H15V23L12.5,18.5L15,14V16H17.82L15.6,12.15L19.93,9.65L21.73,12.77C22.25,13.54 22.32,14.57 21.82,15.42M9.21,3.06H14.21C15.19,3.06 16.04,3.63 16.45,4.45L17.45,6.19L19.18,5.19L16.54,9.6L11.39,9.69L13.12,8.69L11.71,6.24L9.5,10.09L5.16,7.59L6.96,4.47C7.37,3.64 8.22,3.06 9.21,3.06M5.05,19.76L2.55,15.43C2.06,14.58 2.13,13.56 2.64,12.79L3.64,11.06L1.91,10.06L7.05,10.14L9.7,14.56L7.97,13.56L6.56,16H11V21H7.4C6.47,21.07 5.55,20.61 5.05,19.76Z',
   ShadeTopLight: 'M3 3H21V21H3V3M5 5V11H19V5H5Z',
   ShadeBottomLight: 'M3 3H21V21H3V3M5 13V19H19V13H5Z',
   EyeOffOutline: 'M2,5.27L3.28,4L20,20.72L18.73,22L15.65,18.92C14.5,19.3 13.28,19.5 12,19.5C7,19.5 2.73,16.39 1,12C1.69,10.24 2.79,8.69 4.19,7.46L2,5.27M12,9A3,3 0 0,1 15,12C15,12.35 14.94,12.69 14.83,13L11,9.17C11.31,9.06 11.65,9 12,9M12,4.5C17,4.5 21.27,7.61 23,12C22.18,14.08 20.79,15.88 19,17.19L17.58,15.76C18.94,14.82 20.06,13.54 20.82,12C19.17,8.64 15.76,6.5 12,6.5C10.91,6.5 9.84,6.68 8.84,7L7.3,5.47C8.74,4.85 10.33,4.5 12,4.5M3.18,12C4.83,15.36 8.24,17.5 12,17.5C12.69,17.5 13.37,17.43 14,17.29L11.72,15C10.29,14.85 9.15,13.71 9,12.28L5.6,8.87C4.61,9.72 3.78,10.78 3.18,12Z',
@@ -535,11 +537,18 @@ ${door}
   }
   alarm() { const s = this.st(this.cfg.alarm)?.state; return { s, off: s === 'disarmed', gone: GONE.includes(s), text: { disarmed: 'Alarm off', armed_home: 'Alarm on, home', armed_away: 'Alarm on, away', armed_night: 'Alarm on, night', arming: 'Alarm is arming', pending: 'Alarm: enter now', triggered: 'ALARM' }[s] || 'Alarm offline' }; }
   lowBatteries() { return (this.cfg.batteries || []).map((b) => ({ ...b, v: parseFloat(this.st(b.entity)?.state) })).filter((b) => !isNaN(b.v) && b.v >= 0 && b.v <= (this.cfg.lowBattery ?? 15)).sort((a, b) => a.v - b.v); }
+  /** Trash day by the phone's own date; every other week is recycling too, counted from one known recycling day. */
+  trash() {
+    const t = this.cfg.trash, now = new Date(); if (!t || now.getDay() !== (t.day ?? 0)) return '';
+    const known = Date.parse(t.recycling), weeks = Math.round((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - known) / 6048e5), both = !isNaN(known) && weeks % 2 === 0;
+    return `<div class="pill" role="note" style="background:#12282cf2;color:${both ? C.cool : C.ink}">${ic(both ? 'Recycle' : 'TrashCan', 20)}<span>${both ? 'Trash and recycling day' : 'Trash day'}</span></div>`;
+  }
   pills() {
     const P = [], add = (i, t, c, f) => P.push(`<button class="pill" style="background:#12282cf2;color:${c}" ${this.on(f)}>${ic(i, 20)}<span>${esc(t)}</span></button>`);
     const a = this.alarm(), show = (n) => () => { if (n) this.sel = n; else this.go('security'); }, laundry = (this.cfg.blanks || []).find((b) => b.laundry)?.name;
     if (!a.off && !a.gone) { const hot = ['triggered', 'pending'].includes(a.s); add(hot ? 'Bell' : a.s === 'armed_away' ? 'ShieldLock' : 'ShieldHome', a.text, hot ? C.heat : C.ok, show()); }
     for (const l of this.cfg.laundry || []) { const m = this.machine(l); if (m.state === 'run') add(l.icon || 'WashingMachine', m.min ? `${l.name} ${m.min} min` : `${l.name} running`, C.cool, show(laundry)); }
+    const trash = this.trash(); if (trash) P.push(trash);
     return P.length ? `<div class="pills" style="padding:10px 16px 0">${P.join('')}</div>` : '';
   }
   dogs() {
