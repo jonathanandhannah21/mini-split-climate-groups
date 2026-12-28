@@ -205,6 +205,16 @@
         }
       }
     },
+    "skip_mode_hold": {
+      "name": "Skip the wait",
+      "description": "Lets the group choose heat or cool again right away.",
+      "fields": {
+        "entity_id": {
+          "name": "Group",
+          "description": "The climate group entity."
+        }
+      }
+    },
     "set_priority_order": {
       "name": "Set default priority",
       "description": "Priority order used when no schedule is active (highest first).",

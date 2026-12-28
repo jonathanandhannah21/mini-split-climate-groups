@@ -102,6 +102,7 @@ All services take `entity_id` (the group's climate entity).
 | `mini_split_climate_groups.set_tolerance` | `tolerance` | |
 | `mini_split_climate_groups.set_hysteresis` | `hysteresis` | |
 | `mini_split_climate_groups.set_mode_hold` | `mode_hold` | minutes |
+| `mini_split_climate_groups.skip_mode_hold` | | ends the current wait |
 | `mini_split_climate_groups.set_priority_order` | `priority_order` | Default order, highest first. |
 | `mini_split_climate_groups.set_schedules` | `schedules` | Replaces all schedules. |
 | `mini_split_climate_groups.reset_to_default` | `member_id` | Resets a room's target to its configured default. |

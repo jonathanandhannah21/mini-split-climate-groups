@@ -985,6 +985,13 @@ class PriorityClimateCoordinator(DataUpdateCoordinator):
         self.async_save()
         await self.async_refresh()
 
+    async def async_skip_mode_hold(self) -> None:
+        """Let the group choose its mode again right now."""
+        self._mode_since = None
+        _LOGGER.info("[%s] Wait before switching skipped by user", self.group_name)
+        self.async_save()
+        await self.async_refresh()
+
     async def async_set_priority_order(self, priority_order: List[str]) -> None:
         """Set the default priority order (used when no schedule is active)."""
         self.default_priority = self.sanitize_order(priority_order)

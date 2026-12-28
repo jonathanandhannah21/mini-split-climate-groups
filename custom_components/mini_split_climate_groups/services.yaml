@@ -84,6 +84,10 @@ set_mode_hold:
           step: 5
           unit_of_measurement: "min"
 
+skip_mode_hold:
+  fields:
+    entity_id: *group
+
 set_priority_order:
   fields:
     entity_id: *group

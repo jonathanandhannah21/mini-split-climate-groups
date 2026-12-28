@@ -47,6 +47,7 @@ from .const import (
     SERVICE_SET_AUTOMATION,
     SERVICE_SET_HYSTERESIS,
     SERVICE_SET_MODE_HOLD,
+    SERVICE_SKIP_MODE_HOLD,
     SERVICE_SET_MEMBER_POWER,
     SERVICE_SET_MODE,
     SERVICE_SET_PRIORITY_ORDER,
@@ -116,6 +117,7 @@ SERVICE_SCHEMAS = {
             ),
         }
     ),
+    SERVICE_SKIP_MODE_HOLD: vol.Schema({**_ENTITY}),
     SERVICE_SET_PRIORITY_ORDER: vol.Schema(
         {**_ENTITY, vol.Required(ATTR_PRIORITY_ORDER): [cv.string]}
     ),
@@ -252,6 +254,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
         SERVICE_SET_TOLERANCE: lambda c, d: c.async_set_tolerance(d[ATTR_TOLERANCE]),
         SERVICE_SET_HYSTERESIS: lambda c, d: c.async_set_hysteresis(d[ATTR_HYSTERESIS]),
         SERVICE_SET_MODE_HOLD: lambda c, d: c.async_set_mode_hold(d[ATTR_MODE_HOLD]),
+        SERVICE_SKIP_MODE_HOLD: lambda c, d: c.async_skip_mode_hold(),
         SERVICE_SET_PRIORITY_ORDER: lambda c, d: (
             c.async_set_priority_order(d[ATTR_PRIORITY_ORDER])
         ),

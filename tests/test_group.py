@@ -220,6 +220,20 @@ async def test_changing_a_target_ends_the_wait(hass: HomeAssistant, units) -> No
     assert state.attributes["mode_hold_until"]
 
 
+async def test_skipping_the_wait(hass: HomeAssistant, units) -> None:
+    """The user can let the group choose again right away."""
+    entry = await setup_group(
+        hass, units, living=74.0, bedroom=69.0, living_state="cool"
+    )
+    units.room("sensor.living_room_temp", 77.0)
+    await refresh(hass, entry)
+    assert hass.states.get(GROUP).state == "heat"
+
+    await call(hass, "skip_mode_hold")
+    assert hass.states.get(GROUP).state == "cool"
+    assert units.mode(LIVING) == "cool"
+
+
 async def test_new_target_does_not_jump_the_priority_order(
     hass: HomeAssistant, units
 ) -> None:
