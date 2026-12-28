@@ -84,6 +84,27 @@ set_mode_hold:
           step: 5
           unit_of_measurement: "min"
 
+set_mode_lock:
+  fields:
+    entity_id: *group
+    mode:
+      required: true
+      selector:
+        select:
+          options: [heat, cool, none]
+
+set_min_run:
+  fields:
+    entity_id: *group
+    min_run:
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 60
+          step: 5
+          unit_of_measurement: "min"
+
 skip_mode_hold:
   fields:
     entity_id: *group

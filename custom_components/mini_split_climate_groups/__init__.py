@@ -18,7 +18,9 @@ from homeassistant.helpers.storage import Store
 from .const import (
     ATTR_ENABLED,
     ATTR_HYSTERESIS,
+    ATTR_MIN_RUN,
     ATTR_MODE_HOLD,
+    ATTR_MODE_LOCK,
     ATTR_MEMBER_ID,
     ATTR_MODE,
     ATTR_ON,
@@ -28,14 +30,19 @@ from .const import (
     ATTR_TOLERANCE,
     CONF_CLIMATE_ENTITY,
     CONF_HYSTERESIS,
+    CONF_MIN_RUN,
     CONF_MODE_HOLD,
+    CONF_RESTART_GAP,
     CONF_MEMBER_NAME,
     CONF_MEMBERS,
     CONF_TARGET_TEMP,
     CONF_TEMP_SENSOR,
     CONF_TOLERANCE,
     DEFAULT_HYSTERESIS,
+    DEFAULT_MIN_RUN,
     DEFAULT_MODE_HOLD,
+    LOCK_OFF,
+    MAX_MIN_RUN,
     MAX_MODE_HOLD,
     DEFAULT_TARGET_TEMP,
     DEFAULT_TOLERANCE,
@@ -46,7 +53,10 @@ from .const import (
     SERVICE_RESET_TO_DEFAULT,
     SERVICE_SET_AUTOMATION,
     SERVICE_SET_HYSTERESIS,
+    RESTART_GAP,
+    SERVICE_SET_MIN_RUN,
     SERVICE_SET_MODE_HOLD,
+    SERVICE_SET_MODE_LOCK,
     SERVICE_SKIP_MODE_HOLD,
     SERVICE_SET_MEMBER_POWER,
     SERVICE_SET_MODE,
@@ -119,6 +129,17 @@ SERVICE_SCHEMAS = {
         }
     ),
     SERVICE_SKIP_MODE_HOLD: vol.Schema({**_ENTITY}),
+    SERVICE_SET_MIN_RUN: vol.Schema(
+        {
+            **_ENTITY,
+            vol.Required(ATTR_MIN_RUN): vol.All(
+                vol.Coerce(float), vol.Range(min=0, max=MAX_MIN_RUN)
+            ),
+        }
+    ),
+    SERVICE_SET_MODE_LOCK: vol.Schema(
+        {**_ENTITY, vol.Required(ATTR_MODE): vol.In((*MODES, LOCK_OFF))}
+    ),
     SERVICE_SET_PRIORITY_ORDER: vol.Schema(
         {**_ENTITY, vol.Required(ATTR_PRIORITY_ORDER): [cv.string]}
     ),
@@ -163,6 +184,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             default_target_temp=member_config.get(
                 CONF_TARGET_TEMP, DEFAULT_TARGET_TEMP
             ),
+            restart_gap=member_config.get(CONF_RESTART_GAP, RESTART_GAP),
         )
         for member_config in entry.data.get(CONF_MEMBERS, [])
     ]
@@ -174,6 +196,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         tolerance=_entry_value(entry, CONF_TOLERANCE, DEFAULT_TOLERANCE),
         hysteresis=_entry_value(entry, CONF_HYSTERESIS, DEFAULT_HYSTERESIS),
         mode_hold=_entry_value(entry, CONF_MODE_HOLD, DEFAULT_MODE_HOLD),
+        min_run=_entry_value(entry, CONF_MIN_RUN, DEFAULT_MIN_RUN),
         store=Store(hass, STORAGE_VERSION, f"{STORAGE_KEY}.{entry.entry_id}"),
     )
     await coordinator.async_load()
@@ -194,12 +217,17 @@ async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> Non
         "coordinator"
     ]
     configured = {
-        m["id"]: m.get(CONF_TEMP_SENSOR) or None
+        m["id"]: (
+            m.get(CONF_TEMP_SENSOR) or None,
+            float(m.get(CONF_RESTART_GAP, RESTART_GAP)),
+        )
         for m in entry.data.get(CONF_MEMBERS, [])
     }
-    running = {m.member_id: m.temp_sensor_id for m in coordinator.members}
+    running = {
+        m.member_id: (m.temp_sensor_id, m.restart_gap) for m in coordinator.members
+    }
     if configured != running:
-        # A room's temperature source changed: rebuild the group.
+        # A room's own settings changed: rebuild the group.
         hass.config_entries.async_schedule_reload(entry.entry_id)
         return
     if CONF_TOLERANCE in entry.options:
@@ -208,6 +236,8 @@ async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> Non
         await coordinator.async_set_hysteresis(entry.options[CONF_HYSTERESIS])
     if CONF_MODE_HOLD in entry.options:
         await coordinator.async_set_mode_hold(entry.options[CONF_MODE_HOLD])
+    if CONF_MIN_RUN in entry.options:
+        await coordinator.async_set_min_run(entry.options[CONF_MIN_RUN])
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -257,6 +287,10 @@ def _async_register_services(hass: HomeAssistant) -> None:
         SERVICE_SET_HYSTERESIS: lambda c, d: c.async_set_hysteresis(d[ATTR_HYSTERESIS]),
         SERVICE_SET_MODE_HOLD: lambda c, d: c.async_set_mode_hold(d[ATTR_MODE_HOLD]),
         SERVICE_SKIP_MODE_HOLD: lambda c, d: c.async_skip_mode_hold(),
+        SERVICE_SET_MIN_RUN: lambda c, d: c.async_set_min_run(d[ATTR_MIN_RUN]),
+        SERVICE_SET_MODE_LOCK: lambda c, d: c.async_set_mode_lock(
+            d[ATTR_MODE] if d[ATTR_MODE] in MODES else None
+        ),
         SERVICE_SET_PRIORITY_ORDER: lambda c, d: (
             c.async_set_priority_order(d[ATTR_PRIORITY_ORDER])
         ),

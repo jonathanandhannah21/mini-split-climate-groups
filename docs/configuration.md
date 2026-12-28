@@ -56,7 +56,10 @@ shows, or on the thermostat). Choosing a mode switches running units to it.
    tolerance (target ± tolerance) decides the group mode.
 3. Each room's unit runs while the room needs the group mode and turns off
    once the room is back within hysteresis of its target. It starts again once
-   the room is 1° from target (or at the tolerance, if that is smaller).
+   the room is 1° from target (or at the tolerance, if that is smaller); each
+   room can have its own restart gap. A unit that has just started stays on for
+   the minimum run (10 minutes to start), unless the room passes its target by
+   more than the tolerance, its target changes, or the group switches mode.
 4. A room that has come within its tolerance keeps its turn until its unit
    reaches the target, for at most the switching time; until then a room below it
    in the order cannot switch the group. After a switch, the group
@@ -66,6 +69,9 @@ shows, or on the thermostat). Choosing a mode switches running units to it.
    room choose the mode for a while. If no room asks for the other mode, it just
    keeps running.
 6. Paused rooms are left off and ignored when deciding the mode.
+
+Lock the mode to keep a group on Auto in heat or cool. Rooms still turn on and off
+by temperature, but no room can switch the group.
 
 **Off** — you are in control:
 
@@ -85,6 +91,12 @@ All of these are available from the card's settings button, and as services:
 - **Switching time** (`mode_hold`) — minutes the group stays in heat or cool
   before it may switch to the other. 0 lets it switch at any time. Set it on the
   dashboard's Climate page or in the group's options.
+- **Mode lock** — keeps Auto in heat or cool until you unlock it. Tap the lock on
+  the dashboard's Climate page.
+- **Minimum run** (`min_run`) — minutes a unit stays on once it starts. Set it in
+  the group's options.
+- **Restart gap** — how far one room drifts from its target before its unit starts
+  again. Set it per room in the group's options.
 - **Default priority** — the order used whenever no schedule is active.
 - **Schedules** — a name, start and end time, days, and a priority order. An end
   time earlier than the start runs overnight and belongs to the day it starts
@@ -106,6 +118,8 @@ All services take `entity_id` (the group's climate entity).
 | `mini_split_climate_groups.set_tolerance` | `tolerance` | |
 | `mini_split_climate_groups.set_hysteresis` | `hysteresis` | |
 | `mini_split_climate_groups.set_mode_hold` | `mode_hold` | minutes |
+| `mini_split_climate_groups.set_mode_lock` | `mode` (`heat`/`cool`/`none`) | Keeps Auto in one mode; `none` unlocks. |
+| `mini_split_climate_groups.set_min_run` | `min_run` | minutes |
 | `mini_split_climate_groups.skip_mode_hold` | | ends the current wait |
 | `mini_split_climate_groups.set_priority_order` | `priority_order` | Default order, highest first. |
 | `mini_split_climate_groups.set_schedules` | `schedules` | Replaces all schedules. |

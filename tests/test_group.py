@@ -340,6 +340,134 @@ async def test_turning_automation_on_does_not_wait(hass: HomeAssistant, units) -
     assert units.mode(LIVING) == "heat"
 
 
+async def test_mode_lock(hass: HomeAssistant, units) -> None:
+    """Locked to heat, no room can start cooling; Auto still runs the rooms."""
+    entry = await setup_group(hass, units, living=75.6, bedroom=70.1)
+    assert hass.states.get(GROUP).state == "cool"
+    assert hass.states.get(GROUP).attributes["mode_lock"] is None
+
+    await call(hass, "set_mode_lock", mode="heat")
+    state = hass.states.get(GROUP)
+    assert state.state == "heat"
+    assert state.attributes["mode_lock"] == "heat"
+    assert state.attributes["automation"] is True
+    assert units.mode(LIVING) == "off"
+    assert units.mode(BEDROOM) == "heat"
+    assert members(hass)["living_room"]["status"] == "idle"
+
+    # The lock outlasts a restart, a new target and the usual wait.
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    units.room("sensor.living_room_temp", 85.0)
+    await call(hass, "set_target_temperature", member_id="living_room", temperature=65)
+    await call(hass, "skip_mode_hold")
+    assert hass.states.get(GROUP).state == "heat"
+    assert units.mode(LIVING) == "off"
+
+    # Rooms still stop at their target.
+    units.room("sensor.bedroom_temp", 72.0)
+    await refresh(hass, entry)
+    assert units.mode(BEDROOM) == "off"
+
+    # Unlocked, the group chooses again right away.
+    await call(hass, "set_mode_lock", mode="none")
+    assert hass.states.get(GROUP).attributes["mode_lock"] is None
+    assert hass.states.get(GROUP).state == "cool"
+    assert units.mode(LIVING) == "cool"
+
+
+async def test_choosing_a_mode_by_hand_moves_the_lock(
+    hass: HomeAssistant, units
+) -> None:
+    """A lock never undoes what the user picks afterwards."""
+    await setup_group(hass, units, living=74.0, bedroom=72.0)
+    await call(hass, "set_mode_lock", mode="heat")
+    await call(hass, "set_mode", mode="cool")
+    await call(hass, "set_automation", enabled=True)
+    state = hass.states.get(GROUP)
+    assert state.state == "cool"
+    assert state.attributes["mode_lock"] == "cool"
+
+
+async def test_minimum_run(hass: HomeAssistant, units, freezer) -> None:
+    """A unit that just started stays on for a while, then stops at target."""
+    entry = await setup_group(
+        hass, units, living=71.0, bedroom=72.0, living_state="heat"
+    )
+    await call(hass, "set_min_run", min_run=10)
+    assert units.mode(LIVING) == "heat"
+    units.room("sensor.living_room_temp", 74.0)
+    freezer.tick(3 * 60)
+    await refresh(hass, entry)
+    assert units.mode(LIVING) == "off"  # already on at start: no minimum
+
+    units.room("sensor.living_room_temp", 72.0)
+    await refresh(hass, entry)
+    assert units.mode(LIVING) == "heat"
+    units.room("sensor.living_room_temp", 75.0)
+    freezer.tick(9 * 60)
+    await refresh(hass, entry)
+    assert units.mode(LIVING) == "heat"
+    assert members(hass)["living_room"]["status"] == "running"
+
+    # An outage in between does not start the time again.
+    hass.states.async_set(LIVING, "unavailable")
+    await refresh(hass, entry)
+    units.add(LIVING, "heat")
+    freezer.tick(61)
+    await refresh(hass, entry)
+    assert units.mode(LIVING) == "off"
+
+    # Far past the target, or after a new target, it stops at once.
+    units.room("sensor.living_room_temp", 72.0)
+    await refresh(hass, entry)
+    units.room("sensor.living_room_temp", 75.6)
+    await refresh(hass, entry)
+    assert units.mode(LIVING) != "heat"
+    await call(hass, "set_mode_lock", mode="heat")
+    units.room("sensor.living_room_temp", 72.0)
+    await refresh(hass, entry)
+    assert units.mode(LIVING) == "heat"
+    await call(hass, "set_target_temperature", member_id="living_room", temperature=71)
+    assert units.mode(LIVING) == "off"
+
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get(GROUP).attributes["min_run"] == 10
+
+
+async def test_restart_gap_per_room(hass: HomeAssistant, units) -> None:
+    """One room can wait longer before starting again; set in the options."""
+    entry = await setup_group(
+        hass, units, living=74.0, bedroom=72.0, entry=make_entry(tolerance=3)
+    )
+    await call(hass, "set_mode_lock", mode="heat")
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    flow = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {"next_step_id": "room_sensor"}
+    )
+    flow = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {"member": "living_room"}
+    )
+    await hass.config_entries.options.async_configure(
+        flow["flow_id"], {"temp_sensor": "sensor.living_room_temp", "restart_gap": 2}
+    )
+    await hass.async_block_till_done()
+    m = members(hass)
+    assert m["living_room"]["restart_gap"] == 2
+    assert m["living_room"]["temp_sensor"] == "sensor.living_room_temp"
+    assert m["bedroom"]["restart_gap"] == 1
+
+    units.room("sensor.living_room_temp", 72.5)
+    units.room("sensor.bedroom_temp", 70.5)
+    await refresh(hass, entry)
+    assert units.mode(LIVING) == "off"
+    assert units.mode(BEDROOM) == "heat"
+    units.room("sensor.living_room_temp", 72.0)
+    await refresh(hass, entry)
+    assert units.mode(LIVING) == "heat"
+
+
 async def test_everyone_at_target_holds(hass: HomeAssistant, units) -> None:
     """All rooms satisfied: nothing runs but automation stays on."""
     await setup_group(hass, units, living=74.0, bedroom=72.0)

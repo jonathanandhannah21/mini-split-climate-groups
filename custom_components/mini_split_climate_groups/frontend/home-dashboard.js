@@ -6,6 +6,7 @@ const ICON = {
   ChevronUp: 'M7.41,15.41L12,10.83L16.59,15.41L18,14L12,8L6,14L7.41,15.41Z',
   ChevronDown: 'M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z',
   Account: 'M12,4A4,4 0 0,1 16,8A4,4 0 0,1 12,12A4,4 0 0,1 8,8A4,4 0 0,1 12,4M12,14C16.42,14 20,15.79 20,18V20H4V18C4,15.79 7.58,14 12,14Z',
+  AlertCircleOutline: 'M11,15H13V17H11V15M11,7H13V13H11V7M12,2C6.47,2 2,6.5 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M12,20A8,8 0 0,1 4,12A8,8 0 0,1 12,4A8,8 0 0,1 20,12A8,8 0 0,1 12,20Z',
   BatteryAlertVariantOutline: 'M14 20H6V6H14M14.67 4H13V2H7V4H5.33C4.6 4 4 4.6 4 5.33V20.67C4 21.4 4.6 22 5.33 22H14.67C15.4 22 16 21.4 16 20.67V5.33C16 4.6 15.4 4 14.67 4M21 7H19V13H21V8M21 15H19V17H21V15Z',
   Bell: 'M21,19V20H3V19L5,17V11C5,7.9 7.03,5.17 10,4.29C10,4.19 10,4.1 10,4A2,2 0 0,1 12,2A2,2 0 0,1 14,4C14,4.1 14,4.19 14,4.29C16.97,5.17 19,7.9 19,11V17L21,19M14,21A2,2 0 0,1 12,23A2,2 0 0,1 10,21',
   BlindsOpen: 'M3 2H21C21.55 2 22 2.45 22 3V5C22 5.55 21.55 6 21 6H20V7C20 7.55 19.55 8 19 8H13V10.17C14.17 10.58 15 11.7 15 13C15 14.66 13.66 16 12 16C10.34 16 9 14.66 9 13C9 11.69 9.84 10.58 11 10.17V8H5C4.45 8 4 7.55 4 7V6H3C2.45 6 2 5.55 2 5V3C2 2.45 2.45 2 3 2M12 12C11.45 12 11 12.45 11 13C11 13.55 11.45 14 12 14C12.55 14 13 13.55 13 13C13 12.45 12.55 12 12 12Z',
@@ -136,6 +137,7 @@ svg{display:block;flex:none}
 .dlg .b{display:flex;gap:8px}.dlg .b button{flex:1;min-height:48px;border-radius:999px;font-weight:600;background:${C.card2}}
 .toast{position:fixed;left:16px;right:16px;bottom:calc(20px + env(safe-area-inset-bottom));z-index:10;max-width:440px;margin:0 auto;background:${C.ink};color:#182c30;border-radius:16px;padding:13px 16px;font-weight:500}
 video{width:100%;border-radius:16px;background:#000;max-height:60vh}
+.spin{flex:none;width:16px;height:16px;border-radius:50%;border:2.5px solid #ecdcc040;border-top-color:#ecdcc0}@media (prefers-reduced-motion:no-preference){.spin{animation:spin .9s linear infinite}}@keyframes spin{to{transform:rotate(1turn)}}
 @media (prefers-reduced-motion:no-preference){.sc,.seg button,.nav button{transition:background-color .15s,color .15s}}
 `;
 
@@ -308,6 +310,7 @@ class HomeDashboard extends HTMLElement {
     else if (a.automation && m.paused) [state, text] = ['off', 'Paused'];
     else if (a.automation && m.status === 'wants_heat') [state, text] = ['wait', 'Waiting to heat'];
     else if (a.automation && m.status === 'wants_cool') [state, text] = ['wait', 'Waiting to cool'];
+    else if (a.automation && a.mode_lock && !running && (a.mode_lock === 'heat' ? now > target + 1 : now < target - 1)) [state, text] = ['ok', a.mode_lock === 'heat' ? 'Warm enough' : 'Cool enough'];
     else if (running) {
       const busy = mode === 'heat' ? now < target : mode === 'cool' ? now > target : true;
       [state, text] = busy ? ['run', { heat: 'Heating', cool: 'Cooling' }[mode] || 'On'] : ['ok', { heat: 'On heat, warm enough', cool: 'On cool, cool enough' }[mode] || 'On'];
@@ -324,14 +327,14 @@ class HomeDashboard extends HTMLElement {
   /** Minutes a group stays in heat or cool before it may switch. */
   switchTime(g, a) {
     if (a.mode_hold == null) return '';
-    const steps = [0, 5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240], key = `mh:${g.entity}`, v = this.now(key, a.mode_hold), skipped = this.now(`${key}:skip`, a.mode_hold_until) !== a.mode_hold_until, left = skipped ? 0 : Math.ceil((Date.parse(a.mode_hold_until) - Date.now()) / 6e4), sq = 'width:44px;height:44px;display:flex;align-items:center;justify-content:center';
+    const steps = [0, 5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240], key = `mh:${g.entity}`, v = this.now(key, a.mode_hold), skipped = this.now(`${key}:skip`, a.mode_hold_until) !== a.mode_hold_until, left = skipped || a.mode_lock ? 0 : Math.ceil((Date.parse(a.mode_hold_until) - Date.now()) / 6e4), sq = 'width:44px;height:44px;display:flex;align-items:center;justify-content:center';
     const go = (n) => {
       if (n == null) return;
       this.hold(key, n, 15000); this.waits = this.waits || {}; clearTimeout(this.waits[key]);
       this.waits[key] = setTimeout(() => this.call('mini_split_climate_groups', 'set_mode_hold', { entity_id: g.entity, mode_hold: n }), 900);
     };
     const less = steps.filter((n) => n < v).pop(), more = steps.find((n) => n > v), dim = (n) => (n == null ? 'opacity:.35;' : '');
-    return `<div style="border-top:1px solid ${C.line};padding:12px 0;display:flex;align-items:center;gap:8px"><span style="flex:none;width:36px;display:flex;justify-content:center;color:${C.sub}">${ic('TimerSand', 20)}</span><div style="flex:1;min-width:0"><div style="font-size:15px;font-weight:600;line-height:1.25">Stay at least</div><div style="font-size:14px;line-height:1.3;color:${C.sub}">${a.automation && left > 0 ? `Can switch in ${left} min` : 'In heat or cool'}</div>${a.automation && left > 0 ? `<button aria-label="Skip the wait for ${esc(g.name)}" style="font-size:14px;color:${C.lamp};min-height:44px;text-align:left" ${this.on(() => { this.hold(`${key}:skip`, 'skipped', 8000); this.call('mini_split_climate_groups', 'skip_mode_hold', { entity_id: g.entity }); })}>Skip the wait</button>` : ''}</div><div style="flex:none;display:flex;align-items:center;border-radius:16px;background:${C.card2};color:${C.sub}"><button aria-label="Shorter wait for ${esc(g.name)}" ${less == null ? 'disabled' : ''} ${this.on(() => go(less))} style="${dim(less)}${sq}">${ic('Minus', 20)}</button><span style="width:52px;text-align:center;font-size:16px;font-weight:600;color:${C.ink}">${v ? `${v} min` : 'None'}</span><button aria-label="Longer wait for ${esc(g.name)}" ${more == null ? 'disabled' : ''} ${this.on(() => go(more))} style="${dim(more)}${sq}">${ic('Plus', 20)}</button></div></div>`;
+    return `<div style="border-top:1px solid ${C.line};padding:12px 0;display:flex;align-items:center;gap:8px"><span style="flex:none;width:36px;display:flex;justify-content:center;color:${C.sub}">${ic('TimerSand', 20)}</span><div style="flex:1;min-width:0"><div style="font-size:15px;font-weight:600;line-height:1.25">Stay at least</div><div style="font-size:14px;line-height:1.3;color:${C.sub}">${a.automation && left > 0 ? `Can switch in ${left} min` : a.automation && a.mode_lock ? `Locked to ${a.mode_lock}` : 'In heat or cool'}</div>${a.automation && left > 0 ? `<button aria-label="Skip the wait for ${esc(g.name)}" style="font-size:14px;color:${C.lamp};min-height:44px;text-align:left" ${this.on(() => { this.hold(`${key}:skip`, 'skipped', 8000); this.call('mini_split_climate_groups', 'skip_mode_hold', { entity_id: g.entity }); })}>Skip the wait</button>` : ''}</div><div style="flex:none;display:flex;align-items:center;border-radius:16px;background:${C.card2};color:${C.sub}"><button aria-label="Shorter wait for ${esc(g.name)}" ${less == null ? 'disabled' : ''} ${this.on(() => go(less))} style="${dim(less)}${sq}">${ic('Minus', 20)}</button><span style="width:52px;text-align:center;font-size:16px;font-weight:600;color:${C.ink}">${v ? `${v} min` : 'None'}</span><button aria-label="Longer wait for ${esc(g.name)}" ${more == null ? 'disabled' : ''} ${this.on(() => go(more))} style="${dim(more)}${sq}">${ic('Plus', 20)}</button></div></div>`;
   }
   /** Quick taps add up and are sent once. */
   bump(h, d) {
@@ -392,10 +395,35 @@ ${door}
 <g transform="translate(18 0)"><path d="${f[0]}" fill="${f[1]}"/><path d="${f[2]}" fill="${f[3]}"/></g><ellipse cx="253" cy="48" rx="124" ry="112" fill="url(#gl)" opacity="${lit}"/><path d="M253 0 V26" stroke="#2a2320" stroke-width="2"/><path d="M237 41 a16 16 0 0 1 32 0Z" fill="${r.l > 0 ? '#fff3cf' : '#6b6258'}"/></svg>`.replace(/(id="|url\(#)(sk|gl|wn|sh)\b/g, `$1${id}$2`);
   }
   isOpen(k) { return !!this.openPanels[k]; }
-  section(r, key, title, icon, color, status, buttons, fine, hint) {
+  section(r, key, title, icon, color, status, buttons, fine, hint, busy = '', note = '') {
     const k = r.name + key, open = this.isOpen(k), hot = key === 'sh' ? '#ecdcc0' : C.lamp;
     const b = buttons.map(([label, i, hit, f]) => `<button class="sc" aria-pressed="${!!hit}" aria-label="${esc(r.name)} ${title.toLowerCase()}: ${label}" ${f ? this.on(f) : 'disabled'} style="${hit ? `background:${hot};color:#2a1c05` : ''}">${ic(i, 22)}${label.replace(' light', '')}</button>`).join('');
-    return `<div class="sec"><div class="sh"><span style="color:${color}">${ic(icon, 19)}</span><b>${title}</b><span>${status}</span></div><div class="btns">${b}<button class="tune" aria-expanded="${open}" aria-label="Adjust each ${esc(r.name)} ${key === 'sh' ? 'shade' : 'light'}" ${fine ? this.on(() => { this.openPanels[k] = !open; }) : 'disabled'} style="${open ? `background:${hot};color:#2a1c05` : ''}">${ic('TuneVariant', 24)}</button></div>${open && fine ? `<div class="fine">${fine}</div>` : ''}${hint ? `<p class="note" style="padding:0">${esc(hint)}</p>` : ''}</div>`;
+    return `<div class="sec"><div class="sh"><span style="color:${color}">${ic(icon, 19)}</span><b>${title}</b>${busy}<span>${status}</span></div><div class="btns">${b}<button class="tune" aria-expanded="${open}" aria-label="Adjust each ${esc(r.name)} ${key === 'sh' ? 'shade' : 'light'}" ${fine ? this.on(() => { this.openPanels[k] = !open; }) : 'disabled'} style="${open ? `background:${hot};color:#2a1c05` : ''}">${ic('TuneVariant', 24)}</button></div>${note}${open && fine ? `<div class="fine">${fine}</div>` : ''}${hint ? `<p class="note" style="padding:0">${esc(hint)}</p>` : ''}</div>`;
+  }
+  /** Sends shades to a position (or runs a scene) and tries once more if they do not answer or do not move. */
+  async moveShades(room, items, { key, label, scene } = {}) {
+    const jobs = this.jobs = this.jobs || {}, job = jobs[room] = { busy: true, failed: [], start: Date.now() };
+    const late = () => jobs[room] !== job || Date.now() - job.start > 120000, wait = (ms) => new Promise((f) => setTimeout(f, ms)), send = (d, s, x) => this.hass.callService(d, s, x).then(() => true, () => false);
+    const there = (i) => { const s = this.st(i.entity); return !s || GONE.includes(s.state) ? null : /ing$/.test(s.state) ? null : Math.abs((s.attributes.current_position ?? (s.state === 'open' ? 100 : 0)) - i.position) < 4; };
+    // Settled somewhere else for a few seconds means it did not move.
+    const settle = async (i) => { let off = 0; for (const end = Date.now() + 60000; Date.now() < end && !late(); await wait(1000)) { const t = there(i); if (t) return true; off = t === false ? off + 1 : 0; if (off > 4) return false; } return true; };
+    const one = async (i) => {
+      for (let n = 0; n < 2; n++) {
+        if (n) { await wait(1500); if (late()) return true; }
+        if (scene ? await send('scene', 'turn_on', { entity_id: scene }) : await send('cover', 'set_cover_position', { entity_id: i.entity, position: i.position }) && await settle(i)) return true;
+      }
+      return false;
+    };
+    this.queue();
+    const list = scene ? [{ name: null }] : items, res = await Promise.all(list.map(one));
+    if (jobs[room] !== job) return;
+    const failed = list.filter((_, n) => !res[n]);
+    if (!failed.length) delete jobs[room];
+    else {
+      delete this.held[key]; failed.forEach((i) => delete this.held[i.entity]);
+      Object.assign(job, { busy: false, failed, there: () => !scene && failed.every((i) => there(i)), again: () => { if (key) this.hold(key, label, 90000); this.moveShades(room, scene ? items : failed, { key, label, scene }); } });
+    }
+    this.queue();
   }
   shades(r) {
     const { shades, sv, tv } = r, n = shades.length, live = shades.some((s) => this.up(s.entity)), sc = r.shade_scenes || {}, key = `scene:${r.name}`;
@@ -403,17 +431,18 @@ ${door}
     const hit = held || (open ? 'Open' : closed ? 'Closed' : sc.top && n && sv.every((v, i) => v > 96 && tv[i] > 4) ? 'Top light' : sc.bottom && n && sv.every((v, i) => v > 4 && v < 96 && tv[i] < 4) ? 'Bottom light' : null);
     const run = (name, pos) => () => {
       this.hold(key, name, 90000);
-      const id = sc[name.toLowerCase().replace(' light', '')];
-      if (id) this.call('scene', 'turn_on', { entity_id: id });
-      else this.call('cover', 'set_cover_position', { entity_id: shades.map((s) => s.entity), position: pos });
+      this.moveShades(r.name, shades.filter((s) => this.up(s.entity)).map((s) => ({ name: s.name, entity: s.entity, position: pos })), { key, label: name, scene: sc[name.toLowerCase().replace(' light', '')] });
     };
     const txt = (v) => (v < 4 ? 'Open' : v > 96 ? 'Closed' : `${v}%`);
     const status = !n ? 'Not connected' : !live ? 'Offline' : open ? 'Open' : closed ? 'Closed' : /light/.test(hit) ? hit : sv.every((v) => v === sv[0]) && !tv.some((v) => v > 3) ? `${sv[0]}% down` : 'Mixed';
     const g = `linear-gradient(${this.sky.sky[0]},${this.sky.sky[1]} 62%,${this.sky.hill} 63%)`;
-    const fine = live && `<div class="wins">${shades.map((s, i) => { const h = Math.max(8, sv[i] - tv[i]); return `<div><div class="win" style="background:${g}" ${this.slider({ label: `${r.name} shade ${s.name}, percent down`, value: sv[i], tall: true, show: (v) => this.hold(s.entity, v, 90000), done: (v) => { delete this.held[key]; this.call('cover', 'set_cover_position', { entity_id: s.entity, position: 100 - v }); } })}><span style="position:absolute;left:0;right:0;top:${tv[i]}%;height:${h}%;background:repeating-linear-gradient(#ecdcc0 0 7px,#c9b592 7px 8px);border-bottom:7px solid #8a6d4a"></span></div>${esc(s.name)}<i>${this.up(s.entity) ? txt(sv[i]) : 'Offline'}</i></div>`; }).join('')}</div>`;
+    const fine = live && `<div class="wins">${shades.map((s, i) => { const h = Math.max(8, sv[i] - tv[i]); return `<div><div class="win" style="background:${g}" ${this.slider({ label: `${r.name} shade ${s.name}, percent down`, value: sv[i], tall: true, show: (v) => this.hold(s.entity, v, 90000), done: (v) => { delete this.held[key]; this.moveShades(r.name, [{ name: s.name, entity: s.entity, position: 100 - v }]); } })}><span style="position:absolute;left:0;right:0;top:${tv[i]}%;height:${h}%;background:repeating-linear-gradient(#ecdcc0 0 7px,#c9b592 7px 8px);border-bottom:7px solid #8a6d4a"></span></div>${esc(s.name)}<i>${this.up(s.entity) ? txt(sv[i]) : 'Offline'}</i></div>`; }).join('')}</div>`;
     const mid = [sc.top && ['Top light', 'ShadeTopLight', 0], sc.bottom && ['Bottom light', 'ShadeBottomLight', 50]].filter(Boolean);
     const b = [['Open', 'BlindsOpen', 100], ...(mid.length ? mid : [['Privacy', 'EyeOffOutline', 40]]), ['Closed', 'RollerShadeClosed', 0]].map(([l, i, p]) => [l, i, hit === l, live && (l !== 'Privacy' || sc.privacy || !Object.keys(sc).length) ? run(l, p) : null]);
-    return this.section(r, 'sh', 'Shades', 'RollerShade', '#ecdcc0', status, b, fine, n ? '' : this.cfg.hints?.shades);
+    let job = this.jobs?.[r.name]; if (job && !job.busy && job.there()) { delete this.jobs[r.name]; job = null; }
+    const who = job && !job.busy && (n === 1 ? 'The shade' : !job.failed[0].name || job.failed.length === n ? 'The shades' : job.failed.map((i) => (/^\d/.test(i.name) ? `Shade ${i.name}` : i.name)).join(', '));
+    const note = who ? `<div role="status" style="display:flex;align-items:center;gap:8px;font-size:15px"><span style="flex:none;color:#ff9d8a">${ic('AlertCircleOutline', 20)}</span><span style="flex:1;min-width:0">${esc(who)} didn’t respond</span><button aria-label="Try the ${esc(r.name)} shades again" ${this.on(job.again)} style="flex:none;min-height:44px;padding:0 16px;border-radius:999px;background:${C.card2};font-weight:600">Try again</button></div>` : '';
+    return this.section(r, 'sh', 'Shades', 'RollerShade', '#ecdcc0', status, b, fine, n ? '' : this.cfg.hints?.shades, job?.busy ? '<span class="spin" role="img" aria-label="Working"></span>' : '', note);
   }
   lights(r) {
     const { lights, lv } = r, n = lights.length, on = lv.filter((v) => v > 2).length;
@@ -615,8 +644,9 @@ ${door}
       const s = this.st(g.entity); if (!s || GONE.includes(s.state)) return `<section class="card pad">${this.row('WifiOff', C.sub, g.name, 'This group is offline')}</section>`;
       const a = s.attributes, auto = a.automation, id = g.entity, mode = s.state, live = ['heat', 'cool'].includes(mode), svc = (n, d) => this.call('mini_split_climate_groups', n, { entity_id: id, ...d });
       const bg = mode === 'heat' ? 'linear-gradient(115deg,#ff9a5a,#ee5f3c)' : mode === 'cool' ? 'linear-gradient(115deg,#8fdcf5,#4a9fd8)' : '#34545b', fg = live ? '#26120a' : C.ink;
+      const lk = `lock:${id}`, lock = this.now(lk, a.mode_lock || 'none').replace('none', ''), setLock = (m) => { this.hold(lk, m, 15000); svc('set_mode_lock', { mode: m }); };
       const names = g.names || {}, nm = (m) => names[m.id] || m.name, lead = a.members.find((m) => m.id === a.driving_member);
-      const why = a.standby ? 'Not in charge yet. Units run as you set them.' : auto ? (lead ? `${nm(lead)} leads: ${mode === 'cool' ? 'cooling' : 'heating'}` : 'Every room is at its target') : live ? `Set to ${mode} by hand` : 'Off';
+      const why = a.standby ? 'Not in charge yet. Units run as you set them.' : auto ? (lead ? `${nm(lead)} leads: ${mode === 'cool' ? 'cooling' : 'heating'}` : a.members.some((m) => m.is_on) ? 'Finishing a run' : a.mode_lock ? 'No room needs it now' : 'Every room is at its target') : live ? `Set to ${mode} by hand` : 'Off';
       const first = (what, run) => (a.standby ? this.ask(`Let ${g.name} take control?`, `${what} The group will start running these heat pumps. Old automations for these rooms should be off first.`, 'Take control', run) : run());
       const rooms = a.members.map((m, i) => {
         const u = this.st(m.climate_entity), h = this.member(s, m, u), sc = this.heatColor(h), x = pos(h.now ?? h.target), y = pos(h.target), top = auto && m.id === a.driving_member;
@@ -625,9 +655,9 @@ ${door}
         return `<div style="padding:12px 0 4px;${i ? `border-top:1px solid ${C.line}` : ''}"><div style="display:flex;align-items:center;gap:8px">${left}<button aria-label="${esc(nm(m))}, ${h.text}, temperature history" ${this.on(() => this.history(h))} style="flex:1;min-width:0;min-height:44px;text-align:left"><span style="display:block;font-size:17px;font-weight:600;line-height:1.2">${esc(nm(m))}</span><span style="display:block;font-size:14px;line-height:1.3;color:${sc}">${h.text}</span></button>${this.stepper(nm(m), h)}</div>
 <button tabindex="-1" aria-hidden="true" class="hist" ${this.on(() => this.history(h))} style="display:block;width:calc(100% - 48px);margin:0 4px 0 44px;padding:10px 0 8px"><span style="display:block;position:relative;height:26px"><span style="position:absolute;left:0;right:0;top:3px;height:8px;border-radius:9px;background:linear-gradient(90deg,#5fb8e8,#9bdca0 45%,#ffcb6b 65%,#ff7a45);opacity:.38"></span><span style="position:absolute;top:3px;height:8px;border-radius:9px;left:${Math.min(x, y)}%;width:${Math.abs(x - y)}%;background:${h.state === 'run' ? sc : h.state === 'wait' ? `repeating-linear-gradient(90deg,${sc} 0 5px,transparent 5px 9px)` : 'transparent'}"></span>${h.now != null ? `<span style="position:absolute;top:-1px;left:${x}%;width:16px;height:16px;margin-left:-8px;border-radius:50%;background:#fff;box-shadow:0 1px 4px #0009"></span><span style="position:absolute;top:16px;left:${x}%;transform:translateX(-50%);font-size:13px;line-height:1;color:${C.sub}">${Math.round(h.now)}°</span>` : ''}<span style="position:absolute;top:0;left:${y}%;width:4px;height:14px;margin-left:-2px;border-radius:2px;background:${C.lamp}"></span></span></button></div>`;
       }).join('');
-      return `<section class="card" aria-label="${esc(g.name)}"><div style="position:relative;padding:14px 14px 16px 16px;background:${bg};color:${fg};overflow:hidden"><svg viewBox="0 0 358 92" width="100%" height="100%" preserveAspectRatio="none" aria-hidden="true" style="position:absolute;inset:0"><path d="M0 70 C60 44 110 92 180 66 S300 44 358 66 V92 H0Z" fill="#fff" fill-opacity=".13"/><path d="M0 82 C70 60 120 98 200 78 S310 66 358 82 V92 H0Z" fill="#fff" fill-opacity=".16"/></svg><div style="position:relative;display:flex;align-items:center;gap:8px"><h2 style="flex:1;min-width:0;font-size:20px;line-height:1.15">${esc(g.name)}</h2><button aria-pressed="${!!auto}" aria-label="${esc(g.name)} automatic" ${this.on(() => first('Automatic picks heat or cool from the highest priority room that needs it.', () => svc('set_automation', { enabled: !auto })))} style="display:flex;align-items:center;gap:7px;font-size:14px;font-weight:600;min-height:44px;padding:0 4px">Auto<span style="position:relative;width:42px;height:25px;border-radius:99px;background:${auto ? '#26120a' : '#00000055'}"><span style="position:absolute;top:3px;left:${auto ? 20 : 3}px;width:19px;height:19px;border-radius:50%;background:#fff"></span></span></button><div role="group" aria-label="Group mode" style="display:flex;padding:3px;border-radius:99px;background:#0000002e">${[['cool', 'Snowflake', '#1d73ad'], ['heat', 'Fire', '#d4491f']].map(([m, i, c]) => `<button aria-label="${m === 'heat' ? 'Heat' : 'Cool'}" aria-pressed="${mode === m}" ${this.on(() => first(`This sets the whole group to ${m}.`, () => (mode === m && !auto ? this.call('climate', 'set_hvac_mode', { entity_id: id, hvac_mode: 'off' }) : svc('set_mode', { mode: m }))))} style="width:44px;height:44px;border-radius:99px;display:flex;align-items:center;justify-content:center;${mode === m ? `background:#fff;color:${c}` : ''}">${ic(i, 22)}</button>`).join('')}</div></div><div style="position:relative;font-size:15px;line-height:1.3">${esc(why)}</div></div><div style="padding:2px 14px 6px 14px">${rooms}${this.switchTime(g, a)}</div></section>`;
+      return `<section class="card" aria-label="${esc(g.name)}"><div style="position:relative;padding:14px 14px 12px 16px;background:${bg};color:${fg};overflow:hidden"><svg viewBox="0 0 358 92" width="100%" height="100%" preserveAspectRatio="none" aria-hidden="true" style="position:absolute;inset:0"><path d="M0 70 C60 44 110 92 180 66 S300 44 358 66 V92 H0Z" fill="#fff" fill-opacity=".13"/><path d="M0 82 C70 60 120 98 200 78 S310 66 358 82 V92 H0Z" fill="#fff" fill-opacity=".16"/></svg><div style="position:relative"><h2 style="font-size:20px;line-height:1.15">${esc(g.name)}</h2><div style="font-size:15px;line-height:1.3">${esc(why)}</div></div><div style="position:relative;display:flex;align-items:center;gap:8px;margin-top:4px"><button aria-pressed="${!!auto}" aria-label="${esc(g.name)} automatic" ${this.on(() => first('Automatic picks heat or cool from the highest priority room that needs it.', () => svc('set_automation', { enabled: !auto })))} style="display:flex;align-items:center;gap:7px;font-size:14px;font-weight:600;min-height:44px;padding:0 4px 0 0;margin-right:auto">Auto<span style="position:relative;width:42px;height:25px;border-radius:99px;background:${auto ? '#26120a' : '#00000055'}"><span style="position:absolute;top:3px;left:${auto ? 20 : 3}px;width:19px;height:19px;border-radius:50%;background:#fff"></span></span></button>${auto && live && 'mode_lock' in a ? `<button aria-pressed="${!!lock}" aria-label="${lock ? `${esc(g.name)} locked to ${lock}, unlock` : `Lock ${esc(g.name)} to ${mode}`}" ${this.on(() => setLock(lock ? 'none' : mode))} style="flex:none;width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;${lock ? 'background:#26120a;color:#fff' : 'background:#0000002e'}">${ic(lock ? 'Lock' : 'LockOpenVariant', 20)}</button>` : ''}<div role="group" aria-label="Group mode" style="display:flex;padding:3px;border-radius:99px;background:#0000002e">${[['cool', 'Snowflake', '#1d73ad'], ['heat', 'Fire', '#d4491f']].map(([m, i, c]) => `<button aria-label="${m === 'heat' ? 'Heat' : 'Cool'}" aria-pressed="${mode === m}" ${this.on(() => (lock && auto ? setLock(m) : first(`This sets the whole group to ${m}.`, () => (mode === m && !auto ? this.call('climate', 'set_hvac_mode', { entity_id: id, hvac_mode: 'off' }) : svc('set_mode', { mode: m })))))} style="width:44px;height:44px;border-radius:99px;display:flex;align-items:center;justify-content:center;${mode === m ? `background:#fff;color:${c}` : ''}">${ic(i, 22)}</button>`).join('')}</div></div></div><div style="padding:2px 14px 6px 14px">${rooms}${this.switchTime(g, a)}</div></section>`;
     }).join('');
-    return `<div class="wrap multi">${this.head('Climate', w ? `${Math.round(w.attributes.temperature)}° outside` : '')}<main><div class="cols">${groups}</div><p class="note">White dot: temperature now; tap it for the history. Gold line: target. The number is the room's priority. With Auto on, the first room that needs heating or cooling picks the mode.</p></main></div>`;
+    return `<div class="wrap multi">${this.head('Climate', w ? `${Math.round(w.attributes.temperature)}° outside` : '')}<main><div class="cols">${groups}</div><p class="note">White dot: temperature now; tap it for the history. Gold line: target. The number is the room's priority. With Auto on, the first room that needs heating or cooling picks the mode; tap the lock to keep the group in heat or cool.</p></main></div>`;
   }
 
   // --- Security

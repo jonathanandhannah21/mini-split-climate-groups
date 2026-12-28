@@ -23,15 +23,21 @@ from .const import (
     CONF_TARGET_TEMP,
     CONF_TOLERANCE,
     CONF_HYSTERESIS,
+    CONF_MIN_RUN,
     CONF_MODE_HOLD,
+    CONF_RESTART_GAP,
     CONF_CURRENT_PRIORITY,
     CONF_ADD_ANOTHER,
     CONF_MEMBER_NAME,
     DEFAULT_TOLERANCE,
     DEFAULT_HYSTERESIS,
+    DEFAULT_MIN_RUN,
     DEFAULT_MODE_HOLD,
     DEFAULT_TARGET_TEMP,
+    MAX_MIN_RUN,
     MAX_MODE_HOLD,
+    MAX_RESTART_GAP,
+    RESTART_GAP,
     MIN_TARGET_TEMP,
     MAX_TARGET_TEMP,
 )
@@ -341,6 +347,11 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
             if coordinator
             else entry.options.get(CONF_MODE_HOLD, DEFAULT_MODE_HOLD)
         )
+        current_min_run = (
+            coordinator.min_run
+            if coordinator
+            else entry.options.get(CONF_MIN_RUN, DEFAULT_MIN_RUN)
+        )
 
         return self.async_show_form(
             step_id="comfort",
@@ -374,6 +385,17 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
                         selector.NumberSelectorConfig(
                             min=0,
                             max=MAX_MODE_HOLD,
+                            step=5,
+                            mode=selector.NumberSelectorMode.BOX,
+                            unit_of_measurement="min",
+                        )
+                    ),
+                    vol.Optional(
+                        CONF_MIN_RUN, default=current_min_run
+                    ): selector.NumberSelector(
+                        selector.NumberSelectorConfig(
+                            min=0,
+                            max=MAX_MIN_RUN,
                             step=5,
                             mode=selector.NumberSelectorMode.BOX,
                             unit_of_measurement="min",
@@ -430,10 +452,18 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
                 errors[CONF_TEMP_SENSOR] = "entity_not_found"
             else:
                 new_members = [
-                    {**m, CONF_TEMP_SENSOR: sensor} if m["id"] == member["id"] else m
+                    {
+                        **m,
+                        CONF_TEMP_SENSOR: sensor,
+                        CONF_RESTART_GAP: user_input.get(
+                            CONF_RESTART_GAP, m.get(CONF_RESTART_GAP, RESTART_GAP)
+                        ),
+                    }
+                    if m["id"] == member["id"]
+                    else m
                     for m in members
                 ]
-                # The update listener reloads the group with the new source.
+                # The update listener reloads the group with the new values.
                 self.hass.config_entries.async_update_entry(
                     entry, data={**entry.data, CONF_MEMBERS: new_members}
                 )
@@ -447,6 +477,18 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
                         CONF_TEMP_SENSOR,
                         description={"suggested_value": member.get(CONF_TEMP_SENSOR)},
                     ): _temp_sensor_selector(),
+                    vol.Optional(
+                        CONF_RESTART_GAP,
+                        default=member.get(CONF_RESTART_GAP, RESTART_GAP),
+                    ): selector.NumberSelector(
+                        selector.NumberSelectorConfig(
+                            min=0.5,
+                            max=MAX_RESTART_GAP,
+                            step=0.5,
+                            mode=selector.NumberSelectorMode.BOX,
+                            unit_of_measurement="°F",
+                        )
+                    ),
                 }
             ),
             description_placeholders={

@@ -57,20 +57,21 @@
       "init": {
         "title": "Configure climate group",
         "menu_options": {
-          "comfort": "Tolerance, hysteresis and switching time",
-          "room_sensor": "Room temperature source"
+          "comfort": "Tolerance, switching and minimum run",
+          "room_sensor": "Room temperature source and restart gap"
         }
       },
       "comfort": {
-        "title": "Tolerance, hysteresis and switching time",
+        "title": "Tolerance, switching and minimum run",
         "data": {
           "tolerance": "Tolerance (degrees outside target before asking for heat or cool)",
           "hysteresis": "Hysteresis (buffer before a room counts as back on target)",
-          "mode_hold": "Minutes between switching from heat to cool or back"
+          "mode_hold": "Minutes between switching from heat to cool or back",
+          "min_run": "Minutes a unit stays on once it starts"
         }
       },
       "room_sensor": {
-        "title": "Room temperature source",
+        "title": "Room temperature source and restart gap",
         "description": "Pick a room. By default decisions use the unit's own temperature reading.",
         "data": {
           "member": "Room"
@@ -80,7 +81,8 @@
         "title": "Temperature source for {room}",
         "description": "Pick a sensor to base {room}'s decisions on it, or clear the field to use the unit's own reading.",
         "data": {
-          "temp_sensor": "Separate temperature sensor (optional)"
+          "temp_sensor": "Separate temperature sensor (optional)",
+          "restart_gap": "Restart gap (degrees from target before the unit starts again)"
         }
       },
       "layout": {
@@ -202,6 +204,34 @@
         "mode_hold": {
           "name": "Minutes",
           "description": "0 lets the group switch at any time."
+        }
+      }
+    },
+    "set_mode_lock": {
+      "name": "Lock heat or cool",
+      "description": "Keeps a group on Auto in one mode. Rooms still turn on and off by temperature.",
+      "fields": {
+        "entity_id": {
+          "name": "Group",
+          "description": "The climate group entity."
+        },
+        "mode": {
+          "name": "Mode",
+          "description": "heat or cool; none lets the group choose again."
+        }
+      }
+    },
+    "set_min_run": {
+      "name": "Set minimum run",
+      "description": "Minutes a unit stays on once it has started.",
+      "fields": {
+        "entity_id": {
+          "name": "Group",
+          "description": "The climate group entity."
+        },
+        "min_run": {
+          "name": "Minutes",
+          "description": "0 lets a unit stop at any time."
         }
       }
     },

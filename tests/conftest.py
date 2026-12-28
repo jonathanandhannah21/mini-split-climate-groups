@@ -102,6 +102,7 @@ def make_entry(no_sensor: tuple[str, ...] = (), **extra: Any) -> MockConfigEntry
             "name": "Living Area",
             "tolerance": 1.5,
             "hysteresis": 0.1,
+            "min_run": 0,
             "members": [
                 {
                     "id": "living_room",

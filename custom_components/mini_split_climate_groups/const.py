@@ -11,6 +11,8 @@ CONF_TARGET_TEMP: Final = "target_temp"
 CONF_TOLERANCE: Final = "tolerance"
 CONF_HYSTERESIS: Final = "hysteresis"
 CONF_MODE_HOLD: Final = "mode_hold"
+CONF_MIN_RUN: Final = "min_run"
+CONF_RESTART_GAP: Final = "restart_gap"
 CONF_PRIORITY_SCHEDULE: Final = "priority_schedule"
 CONF_CURRENT_PRIORITY: Final = "current_priority"
 CONF_ADD_ANOTHER: Final = "add_another"
@@ -19,7 +21,12 @@ CONF_MEMBER_NAME: Final = "name"
 DEFAULT_TOLERANCE: Final = 1.5
 DEFAULT_HYSTERESIS: Final = 0.1
 # A unit that is off starts again only once its room is this far from target.
+# Rooms can have their own value.
 RESTART_GAP: Final = 1.0
+MAX_RESTART_GAP: Final = 5.0
+# Minutes a unit stays on once it has started.
+DEFAULT_MIN_RUN: Final = 10
+MAX_MIN_RUN: Final = 60
 # Minutes a group stays in heat or cool before it may switch to the other.
 DEFAULT_MODE_HOLD: Final = 30
 MAX_MODE_HOLD: Final = 240
@@ -34,6 +41,7 @@ UPDATE_INTERVAL: Final = 30
 MODE_COOL: Final = "cool"
 MODE_HEAT: Final = "heat"
 MODES: Final = (MODE_COOL, MODE_HEAT)
+LOCK_OFF: Final = "none"
 
 WEEKDAYS: Final = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 
@@ -54,6 +62,8 @@ SERVICE_SET_TOLERANCE: Final = "set_tolerance"
 SERVICE_SET_HYSTERESIS: Final = "set_hysteresis"
 SERVICE_SET_MODE_HOLD: Final = "set_mode_hold"
 SERVICE_SKIP_MODE_HOLD: Final = "skip_mode_hold"
+SERVICE_SET_MODE_LOCK: Final = "set_mode_lock"
+SERVICE_SET_MIN_RUN: Final = "set_min_run"
 SERVICE_SET_PRIORITY_ORDER: Final = "set_priority_order"
 SERVICE_RESET_TO_DEFAULT: Final = "reset_to_default"
 SERVICE_SET_AUTOMATION: Final = "set_automation"
@@ -67,6 +77,8 @@ ATTR_TOLERANCE: Final = "tolerance"
 ATTR_HYSTERESIS: Final = "hysteresis"
 ATTR_MODE_HOLD: Final = "mode_hold"
 ATTR_MODE_HOLD_UNTIL: Final = "mode_hold_until"
+ATTR_MODE_LOCK: Final = "mode_lock"
+ATTR_MIN_RUN: Final = "min_run"
 ATTR_PRIORITY_ORDER: Final = "priority_order"
 ATTR_MEMBERS: Final = "members"
 ATTR_CURRENT_PRIORITY: Final = "current_priority"

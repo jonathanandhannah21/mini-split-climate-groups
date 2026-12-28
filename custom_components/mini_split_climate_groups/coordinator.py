@@ -28,6 +28,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import (
     DEFAULT_HYSTERESIS,
+    DEFAULT_MIN_RUN,
     DEFAULT_MODE_HOLD,
     DEFAULT_TARGET_TEMP,
     DEFAULT_TOLERANCE,
@@ -102,6 +103,7 @@ class PriorityClimateMember:
         climate_entity_id: str,
         temp_sensor_id: Optional[str],
         default_target_temp: float,
+        restart_gap: float = RESTART_GAP,
     ) -> None:
         """Initialize the member."""
         self.hass = hass
@@ -110,6 +112,7 @@ class PriorityClimateMember:
         self.climate_entity_id = climate_entity_id
         self.temp_sensor_id = temp_sensor_id or None
         self.default_target_temp = float(default_target_temp)
+        self.restart_gap = float(restart_gap)
 
         # Runtime state
         self.current_target_temp = float(default_target_temp)
@@ -127,6 +130,8 @@ class PriorityClimateMember:
         self.finishing_since: Optional[datetime] = None
         # When this run started; None while the unit is off or satisfied.
         self.running_since: Optional[datetime] = None
+        # When the unit was last seen starting; None while off or unknown.
+        self.on_since: Optional[datetime] = None
         self.status = STATUS_IDLE
         self._warned_missing_modes = False
         self._warned_no_unit_temp = False
@@ -234,8 +239,13 @@ class PriorityClimateMember:
 
         self.is_available = True
         state = str(climate_state.state).lower()
+        was_on = self.is_on
         self.is_on = state in MODES
         self.unit_mode = state if self.is_on else None
+        if not self.is_on:
+            self.on_since = None
+        elif not was_on:
+            self.on_since = dt_util.utcnow()
         self.supported_modes = list(climate_state.attributes.get("hvac_modes", []))
         return True
 
@@ -291,12 +301,27 @@ class PriorityClimateMember:
         if self.is_on and self.unit_mode == group_mode:
             self.is_aligned = short <= hysteresis
         else:
-            self.is_aligned = short < max(hysteresis, min(RESTART_GAP, tolerance))
+            self.is_aligned = short < max(hysteresis, min(self.restart_gap, tolerance))
 
     @property
     def needs_running(self) -> bool:
         """True when the room needs its unit running in the group mode."""
         return self.is_available and not self.is_aligned
+
+    def must_keep_running(self, mode: str, min_run: float, tolerance: float) -> bool:
+        """True while a unit that just started should stay on.
+
+        A room that has gone past its target by more than the tolerance stops
+        anyway.
+        """
+        if self.on_since is None or not self.is_on or self.unit_mode != mode:
+            return False
+        if self.current_temp is None:
+            return False
+        delta = self.current_temp - self.current_target_temp
+        if (delta if mode == MODE_HEAT else -delta) > tolerance:
+            return False
+        return dt_util.utcnow() - self.on_since < timedelta(minutes=min_run)
 
     async def async_run_in_mode(self, mode: str, reason: str = "") -> bool:
         """Turn the unit on in the given mode (or switch a running unit)."""
@@ -327,6 +352,8 @@ class PriorityClimateMember:
             return False
 
         was_on = self.is_on
+        if not was_on or self.unit_mode != mode:
+            self.on_since = dt_util.utcnow()
         self.is_on = True
         self.unit_mode = mode
         _LOGGER.info(
@@ -356,6 +383,7 @@ class PriorityClimateMember:
 
         self.is_on = False
         self.unit_mode = None
+        self.on_since = None
         _LOGGER.info("[%s] Turned OFF. Reason: %s", self.name, reason or "requested")
         return True
 
@@ -402,6 +430,7 @@ class PriorityClimateMember:
             "priority": self.current_priority,
             "is_available": self.is_available,
             "paused": self.paused,
+            "restart_gap": self.restart_gap,
             "status": self.status,
         }
 
@@ -417,6 +446,7 @@ class PriorityClimateCoordinator(DataUpdateCoordinator):
         tolerance: float = DEFAULT_TOLERANCE,
         hysteresis: float = DEFAULT_HYSTERESIS,
         mode_hold: float = DEFAULT_MODE_HOLD,
+        min_run: float = DEFAULT_MIN_RUN,
         store: Optional[Store] = None,
     ) -> None:
         """Initialize the coordinator."""
@@ -432,6 +462,9 @@ class PriorityClimateCoordinator(DataUpdateCoordinator):
         self.tolerance = float(tolerance)
         self.hysteresis = float(hysteresis)
         self.mode_hold = float(mode_hold)
+        self.min_run = float(min_run)
+        # Heat or cool while the user keeps automation in that mode.
+        self.mode_lock: Optional[str] = None
         self._mode_since: Optional[datetime] = None
         self.current_mode = MODE_COOL
         self.automation = True
@@ -559,6 +592,9 @@ class PriorityClimateCoordinator(DataUpdateCoordinator):
         self.tolerance = float(data.get("tolerance", self.tolerance))
         self.hysteresis = float(data.get("hysteresis", self.hysteresis))
         self.mode_hold = float(data.get("mode_hold", self.mode_hold))
+        self.min_run = float(data.get("min_run", self.min_run))
+        if data.get("mode_lock") in MODES:
+            self.mode_lock = data["mode_lock"]
         self._mode_since = dt_util.parse_datetime(data.get("mode_since") or "")
         self.default_priority = self.sanitize_order(
             data.get("default_priority", self.default_priority)
@@ -596,6 +632,8 @@ class PriorityClimateCoordinator(DataUpdateCoordinator):
             "tolerance": self.tolerance,
             "hysteresis": self.hysteresis,
             "mode_hold": self.mode_hold,
+            "min_run": self.min_run,
+            "mode_lock": self.mode_lock,
             "mode_since": self._mode_since.isoformat() if self._mode_since else None,
             "default_priority": self.default_priority,
             "schedules": self.schedules,
@@ -625,6 +663,8 @@ class PriorityClimateCoordinator(DataUpdateCoordinator):
             member.update_current_temp()
             if member.update_climate_state():
                 member.validate_hvac_modes()
+            # Already on when we started: it may stop as soon as it is done.
+            member.on_since = None
 
         running = [m for m in self._by_priority() if m.is_on and m.unit_mode]
         if running and running[0].unit_mode != self.current_mode:
@@ -680,8 +720,10 @@ class PriorityClimateCoordinator(DataUpdateCoordinator):
         `mode_hold` minutes (a stuck reading must not block the others).
         A room that has run for MAX_TURN without getting there also lets a
         lower room choose. After a switch the group stays in its mode for at
-        least `mode_hold` minutes.
+        least `mode_hold` minutes. A mode locked by the user beats all of this.
         """
+        if self.mode_lock:
+            return self.mode_lock
         for member in self._by_priority():
             if not member.is_available or member.paused:
                 continue
@@ -760,6 +802,8 @@ class PriorityClimateCoordinator(DataUpdateCoordinator):
                         f"{member.current_target_temp}°F",
                     )
             elif member.is_on:
+                if member.must_keep_running(mode, self.min_run, self.tolerance):
+                    continue
                 if member.wanted_mode and member.wanted_mode != mode:
                     reason = (
                         f"wants {member.wanted_mode} but group is in {mode} "
@@ -798,7 +842,7 @@ class PriorityClimateCoordinator(DataUpdateCoordinator):
                 member.status = STATUS_PAUSED
             elif member.member_id == self.driving_member_id:
                 member.status = STATUS_DRIVING
-            elif member.wants_mode_change:
+            elif member.wants_mode_change and not self.mode_lock:
                 member.status = (
                     STATUS_WANTS_HEAT
                     if member.wanted_mode == MODE_HEAT
@@ -806,7 +850,7 @@ class PriorityClimateCoordinator(DataUpdateCoordinator):
                 )
             elif member.is_on:
                 member.status = STATUS_RUNNING
-            elif member.is_aligned:
+            elif member.is_aligned and not member.wants_mode_change:
                 member.status = STATUS_AT_TARGET
             else:
                 member.status = STATUS_IDLE
@@ -866,6 +910,8 @@ class PriorityClimateCoordinator(DataUpdateCoordinator):
                     f"{abs(decider.current_temp - decider.current_target_temp):.1f}°F "
                     f"from target"
                     if decider and decider.current_temp is not None
+                    else "locked by user"
+                    if self.mode_lock
                     else "priority evaluation"
                 )
                 await self._async_change_mode(new_mode, reason)
@@ -924,6 +970,8 @@ class PriorityClimateCoordinator(DataUpdateCoordinator):
             )
             for member in self.members:
                 await member.async_push_setpoint()
+        if self.mode_lock:
+            self.mode_lock = mode
         if mode != self.current_mode:
             await self._async_change_mode(mode, "chosen by user")
         await self._async_sync_running_units()
@@ -987,6 +1035,7 @@ class PriorityClimateCoordinator(DataUpdateCoordinator):
             # The user wants something different now: do not make them wait.
             self._mode_since = None
             member.running_since = member.finishing_since = None
+            member.on_since = None
         _LOGGER.info(
             "[%s] Target changed: %.1f°F -> %.1f°F", member.name, old, temperature
         )
@@ -1020,6 +1069,25 @@ class PriorityClimateCoordinator(DataUpdateCoordinator):
         """Set how long the group stays in a mode before it may switch."""
         self.mode_hold = float(minutes)
         _LOGGER.info("[%s] Mode hold set to %.0f min", self.group_name, self.mode_hold)
+        self.async_save()
+        await self.async_refresh()
+
+    async def async_set_min_run(self, minutes: float) -> None:
+        """Set how long a unit stays on once it has started."""
+        self.min_run = float(minutes)
+        _LOGGER.info("[%s] Minimum run set to %.0f min", self.group_name, self.min_run)
+        self.async_save()
+        await self.async_refresh()
+
+    async def async_set_mode_lock(self, mode: Optional[str]) -> None:
+        """Keep automation in heat or cool; None lets it choose again."""
+        if mode is not None and mode not in MODES:
+            raise ValueError(f"Unsupported mode: {mode}")
+        if mode is None and self.mode_lock:
+            # The user asked now: the next choice does not wait.
+            self._mode_since = None
+        self.mode_lock = mode
+        _LOGGER.info("[%s] Mode lock: %s", self.group_name, mode or "off")
         self.async_save()
         await self.async_refresh()
 

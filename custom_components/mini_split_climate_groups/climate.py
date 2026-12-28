@@ -33,8 +33,10 @@ from .const import (
     ATTR_DRIVING_MEMBER,
     ATTR_GROUP_MODE,
     ATTR_MEMBERS,
+    ATTR_MIN_RUN,
     ATTR_MODE_HOLD,
     ATTR_MODE_HOLD_UNTIL,
+    ATTR_MODE_LOCK,
     ATTR_SCHEDULES,
     DOMAIN,
     MIN_TARGET_TEMP,
@@ -184,6 +186,8 @@ class PriorityClimateGroup(CoordinatorEntity, ClimateEntity, RestoreEntity):
             ATTR_DRIVING_MEMBER: coordinator.driving_member_id,
             "tolerance": coordinator.tolerance,
             "hysteresis": coordinator.hysteresis,
+            ATTR_MODE_LOCK: coordinator.mode_lock,
+            ATTR_MIN_RUN: coordinator.min_run,
             ATTR_MODE_HOLD: coordinator.mode_hold,
             ATTR_MODE_HOLD_UNTIL: (
                 until.isoformat() if (until := coordinator.mode_hold_until) else None
