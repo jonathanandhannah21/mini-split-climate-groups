@@ -202,6 +202,34 @@ async def test_group_stays_in_mode_for_the_hold(
     assert hass.states.get(GROUP).attributes["mode_hold"] == 10
 
 
+async def test_changing_a_target_ends_the_wait(hass: HomeAssistant, units) -> None:
+    """The group answers a new target at once, then a new wait starts."""
+    await setup_group(hass, units, living=74.0, bedroom=69.0, living_state="cool")
+    assert hass.states.get(GROUP).state == "heat"
+    assert hass.states.get(GROUP).attributes["mode_hold_until"]
+
+    # Setting the same target again changes nothing.
+    await call(hass, "set_target_temperature", member_id="living_room", temperature=74)
+    assert hass.states.get(GROUP).attributes["mode_hold_until"]
+
+    await call(hass, "set_target_temperature", member_id="living_room", temperature=70)
+    state = hass.states.get(GROUP)
+    assert state.state == "cool"
+    assert units.mode(LIVING) == "cool"
+    assert units.mode(BEDROOM) == "off"
+    assert state.attributes["mode_hold_until"]
+
+
+async def test_new_target_does_not_jump_the_priority_order(
+    hass: HomeAssistant, units
+) -> None:
+    """#2 changing its target cannot interrupt #1 on its way to target."""
+    await setup_group(hass, units, living=70.0, bedroom=72.0, living_state="heat")
+    await call(hass, "set_target_temperature", member_id="bedroom", temperature=66)
+    assert hass.states.get(GROUP).state == "heat"
+    assert units.mode(LIVING) == "heat"
+
+
 async def test_turning_automation_on_does_not_wait(hass: HomeAssistant, units) -> None:
     """The hold never delays the first choice after the user asks."""
     await setup_group(hass, units, living=70.0, bedroom=72.0)

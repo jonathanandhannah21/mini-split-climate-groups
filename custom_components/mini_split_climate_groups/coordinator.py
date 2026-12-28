@@ -946,6 +946,9 @@ class PriorityClimateCoordinator(DataUpdateCoordinator):
         temperature = max(MIN_TARGET_TEMP, min(MAX_TARGET_TEMP, float(temperature)))
         old = member.current_target_temp
         member.current_target_temp = temperature
+        if temperature != old:
+            # The user wants something different now: do not make them wait.
+            self._mode_since = None
         _LOGGER.info(
             "[%s] Target changed: %.1f°F -> %.1f°F", member.name, old, temperature
         )
