@@ -122,6 +122,8 @@ class PriorityClimateMember:
         self.is_available = True
         self.supported_modes: List[str] = []
         self.paused = False
+        # When this run first came within tolerance of the target.
+        self.finishing_since: Optional[datetime] = None
         self.status = STATUS_IDLE
         self._warned_missing_modes = False
         self._warned_no_unit_temp = False
@@ -651,21 +653,34 @@ class PriorityClimateCoordinator(DataUpdateCoordinator):
             if member.is_available:
                 member.evaluate(self.current_mode, self.tolerance, self.hysteresis)
 
+    def _track_finishing(self) -> None:
+        """Note when a running room first came close to its target.
+
+        The clock covers the whole run: drifting out of tolerance and back
+        does not start it again.
+        """
+        for member in self.members:
+            if member.unit_mode != self.current_mode or not member.needs_running:
+                member.finishing_since = None
+            elif member.finishing_since is None and not member.wanted_mode:
+                member.finishing_since = dt_util.utcnow()
+
     def _decide_mode(self) -> str:
         """The highest-priority room outside its tolerance decides the mode.
 
         A room that is outside tolerance in the direction of the current
         mode keeps that mode, so lower-priority rooms cannot flip it. So
-        does one whose unit is still on its way to target. After a switch
+        does one whose unit is still on its way to target, for up to
+        `mode_hold` minutes (a stuck reading must not block the others).
+        After a switch
         the group stays in its mode for at least `mode_hold` minutes.
         """
         for member in self._by_priority():
             if not member.is_available or member.paused:
                 continue
-            if (
-                not member.wanted_mode
-                and member.unit_mode == self.current_mode
-                and member.needs_running
+            if member.finishing_since and not member.wanted_mode and (
+                dt_util.utcnow() - member.finishing_since
+                < timedelta(minutes=self.mode_hold)
             ):
                 return self.current_mode
             if member.wanted_mode:
@@ -814,6 +829,7 @@ class PriorityClimateCoordinator(DataUpdateCoordinator):
             self._evaluate_members()
         elif self.automation:
             self._evaluate_members()
+            self._track_finishing()
             new_mode = self._decide_mode()
             if new_mode != self.current_mode:
                 decider = next(
@@ -949,6 +965,7 @@ class PriorityClimateCoordinator(DataUpdateCoordinator):
         if temperature != old:
             # The user wants something different now: do not make them wait.
             self._mode_since = None
+            member.finishing_since = None
         _LOGGER.info(
             "[%s] Target changed: %.1f°F -> %.1f°F", member.name, old, temperature
         )

@@ -145,7 +145,6 @@ async def test_higher_room_finishes_before_lower_can_flip(
         living=72.0,
         bedroom=76.0,
         living_state="heat",
-        entry=make_entry(mode_hold=0),
     )
     units.room("sensor.living_room_temp", 73.0)
     await refresh(hass, entry)
@@ -158,6 +157,36 @@ async def test_higher_room_finishes_before_lower_can_flip(
     assert hass.states.get(GROUP).state == "cool"
     assert units.mode(LIVING) == "off"
     assert units.mode(BEDROOM) == "cool"
+
+
+async def test_stuck_room_loses_its_turn(hass: HomeAssistant, units, freezer) -> None:
+    """A reading stuck just short of target blocks the others only so long."""
+    entry = await setup_group(
+        hass, units, living=73.0, bedroom=76.0, living_state="heat"
+    )
+    for minutes in range(0, 29, 7):
+        # Leaving tolerance and coming back does not start the time again.
+        units.room("sensor.living_room_temp", 72.0 if minutes == 14 else 73.0)
+        await refresh(hass, entry)
+        assert hass.states.get(GROUP).state == "heat", minutes
+        freezer.tick(7 * 60)
+    await refresh(hass, entry)
+    assert hass.states.get(GROUP).state == "cool"
+    assert units.mode(LIVING) == "off"
+    assert units.mode(BEDROOM) == "cool"
+
+
+async def test_slow_room_keeps_running_when_nobody_waits(
+    hass: HomeAssistant, units, freezer
+) -> None:
+    """Running out of time only gives way; it does not stop the unit."""
+    entry = await setup_group(
+        hass, units, living=73.0, bedroom=72.0, living_state="heat"
+    )
+    freezer.tick(3 * 3600)
+    await refresh(hass, entry)
+    assert hass.states.get(GROUP).state == "heat"
+    assert units.mode(LIVING) == "heat"
 
 
 async def test_group_stays_in_mode_for_the_hold(

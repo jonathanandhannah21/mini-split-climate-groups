@@ -57,8 +57,9 @@ shows, or on the thermostat). Choosing a mode switches running units to it.
 3. Each room's unit runs while the room needs the group mode and turns off
    once the room is back within hysteresis of its target. It starts again once
    the room is 1° from target (or at the tolerance, if that is smaller).
-4. A room keeps its turn until its unit reaches the target; a room below it in
-   the order cannot switch the group before that. After a switch, the group
+4. A room that has come within its tolerance keeps its turn until its unit
+   reaches the target, for at most the switching time; until then a room below it
+   in the order cannot switch the group. After a switch, the group
    stays in heat or cool for the switching time (30 minutes to start). Changing
    a room's target ends that wait.
 5. Paused rooms are left off and ignored when deciding the mode.
