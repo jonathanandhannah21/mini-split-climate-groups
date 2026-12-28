@@ -317,7 +317,8 @@ class HomeDashboard extends HTMLElement {
   heatColor(h) { return { run: h.mode === 'cool' ? C.cool : C.heat, wait: h.wants === 'heat' ? C.heat : C.cool, ok: C.sub, off: C.sub, gone: C.sub }[h.state]; }
   /** Icon for a room's heat pump: a power sign while it is off, even when that is because the room is warm enough. */
   heatIcon(h) { return { wait: 'TimerSand', off: 'Power', gone: 'WifiOff' }[h.state] || (h.state === 'ok' && !h.on ? 'Power' : h.mode === 'cool' ? 'Snowflake' : 'Fire'); }
-  houseHeat(h) { return h ? `<span style="flex:none;display:flex;color:${['run', 'wait'].includes(h.state) ? this.heatColor(h) : '#8fa6a6'}">${ic(this.heatIcon(h), 14)}</span>` : ''; }
+  /** The house picture leaves the icon out while a unit is simply off. */
+  houseHeat(h) { return h && this.heatIcon(h) !== 'Power' ? `<span style="flex:none;display:flex;color:${['run', 'wait'].includes(h.state) ? this.heatColor(h) : '#8fa6a6'}">${ic(this.heatIcon(h), 14)}</span>` : ''; }
   /** Quick taps add up and are sent once. */
   bump(h, d) {
     const key = h.group ? `t:${h.group}:${h.id}` : `t:${h.entity}`, v = clamp(h.target + d, 60, 85);
