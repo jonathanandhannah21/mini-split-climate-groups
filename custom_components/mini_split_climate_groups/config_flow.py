@@ -23,12 +23,15 @@ from .const import (
     CONF_TARGET_TEMP,
     CONF_TOLERANCE,
     CONF_HYSTERESIS,
+    CONF_MODE_HOLD,
     CONF_CURRENT_PRIORITY,
     CONF_ADD_ANOTHER,
     CONF_MEMBER_NAME,
     DEFAULT_TOLERANCE,
     DEFAULT_HYSTERESIS,
+    DEFAULT_MODE_HOLD,
     DEFAULT_TARGET_TEMP,
+    MAX_MODE_HOLD,
     MIN_TARGET_TEMP,
     MAX_TARGET_TEMP,
 )
@@ -333,6 +336,11 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
                 CONF_HYSTERESIS, entry.data.get(CONF_HYSTERESIS, DEFAULT_HYSTERESIS)
             )
         )
+        current_hold = (
+            coordinator.mode_hold
+            if coordinator
+            else entry.options.get(CONF_MODE_HOLD, DEFAULT_MODE_HOLD)
+        )
 
         return self.async_show_form(
             step_id="comfort",
@@ -358,6 +366,17 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
                             step=0.1,
                             mode=selector.NumberSelectorMode.SLIDER,
                             unit_of_measurement="°F",
+                        )
+                    ),
+                    vol.Optional(
+                        CONF_MODE_HOLD, default=current_hold
+                    ): selector.NumberSelector(
+                        selector.NumberSelectorConfig(
+                            min=0,
+                            max=MAX_MODE_HOLD,
+                            step=5,
+                            mode=selector.NumberSelectorMode.BOX,
+                            unit_of_measurement="min",
                         )
                     ),
                 }

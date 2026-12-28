@@ -57,15 +57,16 @@
       "init": {
         "title": "Configure climate group",
         "menu_options": {
-          "comfort": "Tolerance and hysteresis",
+          "comfort": "Tolerance, hysteresis and switching time",
           "room_sensor": "Room temperature source"
         }
       },
       "comfort": {
-        "title": "Tolerance and hysteresis",
+        "title": "Tolerance, hysteresis and switching time",
         "data": {
           "tolerance": "Tolerance (degrees outside target before asking for heat or cool)",
-          "hysteresis": "Hysteresis (buffer before a room counts as back on target)"
+          "hysteresis": "Hysteresis (buffer before a room counts as back on target)",
+          "mode_hold": "Minutes between switching from heat to cool or back"
         }
       },
       "room_sensor": {
@@ -187,6 +188,20 @@
         "hysteresis": {
           "name": "Hysteresis",
           "description": "Degrees °F."
+        }
+      }
+    },
+    "set_mode_hold": {
+      "name": "Set switching time",
+      "description": "Minutes the group stays in heat or cool before it may switch to the other.",
+      "fields": {
+        "entity_id": {
+          "name": "Group",
+          "description": "The climate group entity."
+        },
+        "mode_hold": {
+          "name": "Minutes",
+          "description": "0 lets the group switch at any time."
         }
       }
     },

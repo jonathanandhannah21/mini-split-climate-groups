@@ -18,6 +18,7 @@ from homeassistant.helpers.storage import Store
 from .const import (
     ATTR_ENABLED,
     ATTR_HYSTERESIS,
+    ATTR_MODE_HOLD,
     ATTR_MEMBER_ID,
     ATTR_MODE,
     ATTR_ON,
@@ -27,12 +28,15 @@ from .const import (
     ATTR_TOLERANCE,
     CONF_CLIMATE_ENTITY,
     CONF_HYSTERESIS,
+    CONF_MODE_HOLD,
     CONF_MEMBER_NAME,
     CONF_MEMBERS,
     CONF_TARGET_TEMP,
     CONF_TEMP_SENSOR,
     CONF_TOLERANCE,
     DEFAULT_HYSTERESIS,
+    DEFAULT_MODE_HOLD,
+    MAX_MODE_HOLD,
     DEFAULT_TARGET_TEMP,
     DEFAULT_TOLERANCE,
     DOMAIN,
@@ -42,6 +46,7 @@ from .const import (
     SERVICE_RESET_TO_DEFAULT,
     SERVICE_SET_AUTOMATION,
     SERVICE_SET_HYSTERESIS,
+    SERVICE_SET_MODE_HOLD,
     SERVICE_SET_MEMBER_POWER,
     SERVICE_SET_MODE,
     SERVICE_SET_PRIORITY_ORDER,
@@ -103,6 +108,14 @@ SERVICE_SCHEMAS = {
             ),
         }
     ),
+    SERVICE_SET_MODE_HOLD: vol.Schema(
+        {
+            **_ENTITY,
+            vol.Required(ATTR_MODE_HOLD): vol.All(
+                vol.Coerce(float), vol.Range(min=0, max=MAX_MODE_HOLD)
+            ),
+        }
+    ),
     SERVICE_SET_PRIORITY_ORDER: vol.Schema(
         {**_ENTITY, vol.Required(ATTR_PRIORITY_ORDER): [cv.string]}
     ),
@@ -157,6 +170,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         members=members,
         tolerance=_entry_value(entry, CONF_TOLERANCE, DEFAULT_TOLERANCE),
         hysteresis=_entry_value(entry, CONF_HYSTERESIS, DEFAULT_HYSTERESIS),
+        mode_hold=_entry_value(entry, CONF_MODE_HOLD, DEFAULT_MODE_HOLD),
         store=Store(hass, STORAGE_VERSION, f"{STORAGE_KEY}.{entry.entry_id}"),
     )
     await coordinator.async_load()
@@ -189,6 +203,8 @@ async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> Non
         await coordinator.async_set_tolerance(entry.options[CONF_TOLERANCE])
     if CONF_HYSTERESIS in entry.options:
         await coordinator.async_set_hysteresis(entry.options[CONF_HYSTERESIS])
+    if CONF_MODE_HOLD in entry.options:
+        await coordinator.async_set_mode_hold(entry.options[CONF_MODE_HOLD])
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -235,6 +251,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
         ),
         SERVICE_SET_TOLERANCE: lambda c, d: c.async_set_tolerance(d[ATTR_TOLERANCE]),
         SERVICE_SET_HYSTERESIS: lambda c, d: c.async_set_hysteresis(d[ATTR_HYSTERESIS]),
+        SERVICE_SET_MODE_HOLD: lambda c, d: c.async_set_mode_hold(d[ATTR_MODE_HOLD]),
         SERVICE_SET_PRIORITY_ORDER: lambda c, d: (
             c.async_set_priority_order(d[ATTR_PRIORITY_ORDER])
         ),

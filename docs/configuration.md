@@ -57,7 +57,10 @@ shows, or on the thermostat). Choosing a mode switches running units to it.
 3. Each room's unit runs while the room needs the group mode and turns off
    once the room is back within hysteresis of its target. It starts again once
    the room is 1° from target (or at the tolerance, if that is smaller).
-4. Paused rooms are left off and ignored when deciding the mode.
+4. A room keeps its turn until its unit reaches the target; a room below it in
+   the order cannot switch the group before that. After a switch, the group
+   stays in heat or cool for the switching time (30 minutes to start).
+5. Paused rooms are left off and ignored when deciding the mode.
 
 **Off** — you are in control:
 
@@ -74,6 +77,9 @@ All of these are available from the card's settings button, and as services:
 
 - **Tolerance** — how far a room can drift before it asks for heat or cool.
 - **Hysteresis** — buffer before a room counts as back on target and turns off.
+- **Switching time** (`mode_hold`) — minutes the group stays in heat or cool
+  before it may switch to the other. 0 lets it switch at any time. Set it on the
+  dashboard's Climate page or in the group's options.
 - **Default priority** — the order used whenever no schedule is active.
 - **Schedules** — a name, start and end time, days, and a priority order. An end
   time earlier than the start runs overnight and belongs to the day it starts
@@ -94,6 +100,7 @@ All services take `entity_id` (the group's climate entity).
 | `mini_split_climate_groups.set_mode` | `mode` (`heat`/`cool`) | Chooses the mode by hand and turns automation off. Running units switch; idle units stay off. |
 | `mini_split_climate_groups.set_tolerance` | `tolerance` | |
 | `mini_split_climate_groups.set_hysteresis` | `hysteresis` | |
+| `mini_split_climate_groups.set_mode_hold` | `mode_hold` | minutes |
 | `mini_split_climate_groups.set_priority_order` | `priority_order` | Default order, highest first. |
 | `mini_split_climate_groups.set_schedules` | `schedules` | Replaces all schedules. |
 | `mini_split_climate_groups.reset_to_default` | `member_id` | Resets a room's target to its configured default. |

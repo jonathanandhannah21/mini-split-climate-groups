@@ -28,6 +28,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import (
     DEFAULT_HYSTERESIS,
+    DEFAULT_MODE_HOLD,
     DEFAULT_TARGET_TEMP,
     DEFAULT_TOLERANCE,
     MAX_TARGET_TEMP,
@@ -410,6 +411,7 @@ class PriorityClimateCoordinator(DataUpdateCoordinator):
         members: List[PriorityClimateMember],
         tolerance: float = DEFAULT_TOLERANCE,
         hysteresis: float = DEFAULT_HYSTERESIS,
+        mode_hold: float = DEFAULT_MODE_HOLD,
         store: Optional[Store] = None,
     ) -> None:
         """Initialize the coordinator."""
@@ -424,6 +426,8 @@ class PriorityClimateCoordinator(DataUpdateCoordinator):
         self.members = members
         self.tolerance = float(tolerance)
         self.hysteresis = float(hysteresis)
+        self.mode_hold = float(mode_hold)
+        self._mode_since: Optional[datetime] = None
         self.current_mode = MODE_COOL
         self.automation = True
         # Waiting for the user: set on a group's first start (no saved
@@ -549,6 +553,8 @@ class PriorityClimateCoordinator(DataUpdateCoordinator):
             self.current_mode = data["mode"]
         self.tolerance = float(data.get("tolerance", self.tolerance))
         self.hysteresis = float(data.get("hysteresis", self.hysteresis))
+        self.mode_hold = float(data.get("mode_hold", self.mode_hold))
+        self._mode_since = dt_util.parse_datetime(data.get("mode_since") or "")
         self.default_priority = self.sanitize_order(
             data.get("default_priority", self.default_priority)
         )
@@ -584,6 +590,8 @@ class PriorityClimateCoordinator(DataUpdateCoordinator):
             "mode": self.current_mode,
             "tolerance": self.tolerance,
             "hysteresis": self.hysteresis,
+            "mode_hold": self.mode_hold,
+            "mode_since": self._mode_since.isoformat() if self._mode_since else None,
             "default_priority": self.default_priority,
             "schedules": self.schedules,
             "members": {
@@ -647,12 +655,22 @@ class PriorityClimateCoordinator(DataUpdateCoordinator):
         """The highest-priority room outside its tolerance decides the mode.
 
         A room that is outside tolerance in the direction of the current
-        mode keeps that mode, so lower-priority rooms cannot flip it.
+        mode keeps that mode, so lower-priority rooms cannot flip it. So
+        does one whose unit is still on its way to target. After a switch
+        the group stays in its mode for at least `mode_hold` minutes.
         """
         for member in self._by_priority():
             if not member.is_available or member.paused:
                 continue
+            if (
+                not member.wanted_mode
+                and member.unit_mode == self.current_mode
+                and member.needs_running
+            ):
+                return self.current_mode
             if member.wanted_mode:
+                if member.wanted_mode != self.current_mode and self.mode_hold_until:
+                    return self.current_mode
                 _LOGGER.debug(
                     "[%s] %s (#%d) wants %s",
                     self.group_name,
@@ -663,9 +681,18 @@ class PriorityClimateCoordinator(DataUpdateCoordinator):
                 return member.wanted_mode
         return self.current_mode
 
+    @property
+    def mode_hold_until(self) -> Optional[datetime]:
+        """When the group may switch mode again; None if it may now."""
+        if self._mode_since is None:
+            return None
+        until = self._mode_since + timedelta(minutes=self.mode_hold)
+        return until if dt_util.utcnow() < until else None
+
     async def _async_change_mode(self, new_mode: str, reason: str) -> None:
         old_mode = self.current_mode
         self.current_mode = new_mode
+        self._mode_since = dt_util.utcnow()
         _LOGGER.info(
             "[%s] Mode change: %s -> %s. Reason: %s",
             self.group_name,
@@ -823,6 +850,9 @@ class PriorityClimateCoordinator(DataUpdateCoordinator):
         Turning it on ends the first-start waiting state. Turning it off
         while waiting changes nothing.
         """
+        if enabled and not self.automation:
+            # The user asked now: the first choice does not wait.
+            self._mode_since = None
         if enabled and self.standby:
             self.automation = True
             await self._async_end_standby("automation turned on")
@@ -942,6 +972,13 @@ class PriorityClimateCoordinator(DataUpdateCoordinator):
         """Set the buffer used to decide a room is back on target."""
         self.hysteresis = float(hysteresis)
         _LOGGER.info("[%s] Hysteresis set to %.1f°F", self.group_name, self.hysteresis)
+        self.async_save()
+        await self.async_refresh()
+
+    async def async_set_mode_hold(self, minutes: float) -> None:
+        """Set how long the group stays in a mode before it may switch."""
+        self.mode_hold = float(minutes)
+        _LOGGER.info("[%s] Mode hold set to %.0f min", self.group_name, self.mode_hold)
         self.async_save()
         await self.async_refresh()
 

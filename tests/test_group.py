@@ -135,6 +135,82 @@ async def test_gap_never_exceeds_tolerance(hass: HomeAssistant, units) -> None:
     assert units.mode(LIVING) == "heat"
 
 
+async def test_higher_room_finishes_before_lower_can_flip(
+    hass: HomeAssistant, units
+) -> None:
+    """#1 is inside tolerance but still heating: #2 cannot take over."""
+    entry = await setup_group(
+        hass,
+        units,
+        living=72.0,
+        bedroom=76.0,
+        living_state="heat",
+        entry=make_entry(mode_hold=0),
+    )
+    units.room("sensor.living_room_temp", 73.0)
+    await refresh(hass, entry)
+    assert hass.states.get(GROUP).state == "heat"
+    assert members(hass)["bedroom"]["status"] == "wants_cool"
+
+    units.room("sensor.living_room_temp", 74.0)
+    await refresh(hass, entry)
+    await refresh(hass, entry)
+    assert hass.states.get(GROUP).state == "cool"
+    assert units.mode(LIVING) == "off"
+    assert units.mode(BEDROOM) == "cool"
+
+
+async def test_group_stays_in_mode_for_the_hold(
+    hass: HomeAssistant, units, freezer
+) -> None:
+    """After a switch even #1 waits; the time can be changed and is kept."""
+    entry = await setup_group(
+        hass, units, living=74.0, bedroom=69.0, living_state="cool"
+    )
+    assert hass.states.get(GROUP).state == "heat"
+    assert hass.states.get(GROUP).attributes["mode_hold"] == 30
+
+    units.room("sensor.living_room_temp", 77.0)
+    freezer.tick(29 * 60)
+    await refresh(hass, entry)
+    assert hass.states.get(GROUP).state == "heat"
+    assert units.mode(LIVING) == "off"
+
+    # A restart does not forget the time of the last switch.
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get(GROUP).state == "heat"
+
+    freezer.tick(61)
+    await refresh(hass, entry)
+    assert hass.states.get(GROUP).state == "cool"
+    assert units.mode(LIVING) == "cool"
+    assert units.mode(BEDROOM) == "off"
+
+    # Shortening the time applies at once.
+    units.room("sensor.living_room_temp", 70.0)
+    freezer.tick(11 * 60)
+    await refresh(hass, entry)
+    assert hass.states.get(GROUP).state == "cool"
+    await call(hass, "set_mode_hold", mode_hold=10)
+    state = hass.states.get(GROUP)
+    assert state.state == "heat"
+    assert state.attributes["mode_hold"] == 10
+
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get(GROUP).attributes["mode_hold"] == 10
+
+
+async def test_turning_automation_on_does_not_wait(hass: HomeAssistant, units) -> None:
+    """The hold never delays the first choice after the user asks."""
+    await setup_group(hass, units, living=70.0, bedroom=72.0)
+    await call(hass, "set_mode", mode="cool")
+    await call(hass, "set_automation", enabled=True)
+    assert hass.states.get(GROUP).state == "heat"
+    assert units.mode(LIVING) == "heat"
+
+
 async def test_everyone_at_target_holds(hass: HomeAssistant, units) -> None:
     """All rooms satisfied: nothing runs but automation stays on."""
     await setup_group(hass, units, living=74.0, bedroom=72.0)

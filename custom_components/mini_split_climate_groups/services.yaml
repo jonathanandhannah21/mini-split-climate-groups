@@ -72,6 +72,18 @@ set_hysteresis:
           step: 0.1
           unit_of_measurement: "°F"
 
+set_mode_hold:
+  fields:
+    entity_id: *group
+    mode_hold:
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 240
+          step: 5
+          unit_of_measurement: "min"
+
 set_priority_order:
   fields:
     entity_id: *group
