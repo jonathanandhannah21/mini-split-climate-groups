@@ -77,9 +77,11 @@ while generating, and tapping them opens the energy page (or `path`).
 each pickup. The sensors come from the Waste Collection Schedule integration, which lists
 the pickup dates.
 
-`main: true` makes this the page Home Assistant opens first, for everyone who has not
-picked their own in their profile. Taking it out, or deleting the entry, brings back
-the page that was first before. Picking another page in Home Assistant's settings still
+`main: true` makes this the page Home Assistant opens first, for everyone. Start
+pages people had picked in their profile are cleared once; picking one again later
+works. It then takes the name Overview in the sidebar, and
+Home Assistant's own Overview dashboard is hidden from the sidebar but kept. Taking it out, or deleting the entry, brings back
+the pages that were first before. Picking another page in Home Assistant's settings still
 works.
 
 With `picture: openplan`, a room is drawn with its front door, couch, dining table

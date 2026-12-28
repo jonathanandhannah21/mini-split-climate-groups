@@ -5,7 +5,8 @@ from __future__ import annotations
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from homeassistant.components.frontend import async_system_store
+from homeassistant.components.frontend import DATA_PANELS, async_system_store
+from homeassistant.components.frontend.storage import async_user_store
 from homeassistant.config_entries import SOURCE_USER, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
@@ -112,6 +113,54 @@ async def test_main_page(hass: HomeAssistant, panel) -> None:
     assert store.data["core"]["default_panel"] == "home-view"
     await hass.config_entries.async_remove(entry.entry_id)
     assert store.data["core"]["default_panel"] == "other"
+
+
+async def test_main_page_for_everyone(hass: HomeAssistant, panel) -> None:
+    """Personal start pages are cleared once and come back when undone."""
+    one = await hass.auth.async_create_user("One")
+    two = await hass.auth.async_create_user("Two")
+    first = await async_user_store(hass, one.id)
+    second = await async_user_store(hass, two.id)
+    await first.async_set_item("core", {"default_panel": "mine", "keep": 1})
+    entry = (await add_dashboard(hass))["result"]
+    assert first.data["core"]["default_panel"] == "mine"
+
+    await set_layout(hass, entry, {**LAYOUT, "main": True})
+    assert first.data["core"] == {"keep": 1}
+
+    # A choice made afterwards is left alone.
+    await second.async_set_item("core", {"default_panel": "later"})
+    await hass.config_entries.async_reload(entry.entry_id)
+    assert second.data["core"]["default_panel"] == "later"
+
+    await set_layout(hass, entry, LAYOUT)
+    assert first.data["core"] == {"keep": 1, "default_panel": "mine"}
+    assert second.data["core"]["default_panel"] == "later"
+
+
+async def test_main_page_is_the_overview(hass: HomeAssistant, panel) -> None:
+    """The old Overview leaves the sidebar but is not removed."""
+    old = MagicMock(sidebar_title="Overview", show_in_sidebar=True)
+    hass.data[DATA_PANELS] = {"lovelace": old}
+    entry = (await add_dashboard(hass))["result"]
+    assert old.show_in_sidebar is True
+    assert panel.add.call_args.kwargs["sidebar_title"] == "Home"
+
+    await set_layout(hass, entry, {**LAYOUT, "main": True})
+    assert panel.add.call_args.kwargs["sidebar_title"] == "Overview"
+    assert old.show_in_sidebar is False
+
+    await set_layout(hass, entry, LAYOUT)
+    assert panel.add.call_args.kwargs["sidebar_title"] == "Home"
+    assert old.show_in_sidebar is True
+
+
+async def test_other_dashboards_stay_in_the_sidebar(hass: HomeAssistant, panel) -> None:
+    """Only a dashboard called Overview makes room."""
+    old = MagicMock(sidebar_title="Family", show_in_sidebar=True)
+    hass.data[DATA_PANELS] = {"lovelace": old}
+    await add_dashboard(hass, {**LAYOUT, "main": True})
+    assert old.show_in_sidebar is True
 
 
 async def test_group_form_is_still_there(hass: HomeAssistant) -> None:

@@ -231,6 +231,22 @@ async def test_stuck_room_keeps_heating_when_nobody_waits(
     assert units.mode(LIVING) == "heat"
 
 
+async def test_unit_is_left_alone_until_its_sensor_reports(
+    hass: HomeAssistant, units
+) -> None:
+    """Sensors can lag after a restart; a running unit must not stop for that."""
+    entry = await setup_group(
+        hass, units, living="unavailable", bedroom=72.0, living_state="heat"
+    )
+    assert units.mode(LIVING) == "heat"
+    units.room("sensor.living_room_temp", 65.0)
+    await refresh(hass, entry)
+    assert units.mode(LIVING) == "heat"
+    units.room("sensor.living_room_temp", 74.0)
+    await refresh(hass, entry)
+    assert units.mode(LIVING) == "off"
+
+
 async def test_group_stays_in_mode_for_the_hold(
     hass: HomeAssistant, units, freezer
 ) -> None:

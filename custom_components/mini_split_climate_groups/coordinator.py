@@ -745,6 +745,13 @@ class PriorityClimateCoordinator(DataUpdateCoordinator):
                     await member.async_run_in_mode(mode, "keep paused room in sync")
                 continue
 
+            if member.current_temp is None:
+                # No reading yet (sensors can lag after a restart): leave the
+                # unit as it is, only never against the group mode.
+                if member.is_on and member.unit_mode != mode:
+                    await member.async_run_in_mode(mode, "keep in sync")
+                continue
+
             if member.needs_running:
                 if not member.is_on or member.unit_mode != mode:
                     await member.async_run_in_mode(
