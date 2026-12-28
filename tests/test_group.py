@@ -189,6 +189,48 @@ async def test_slow_room_keeps_running_when_nobody_waits(
     assert units.mode(LIVING) == "heat"
 
 
+async def test_room_stuck_far_from_target_lets_others_in(
+    hass: HomeAssistant, units, freezer
+) -> None:
+    """After 3 hours #2 gets a turn, then #1 leads again."""
+    entry = await setup_group(
+        hass, units, living=65.0, bedroom=76.0, living_state="heat"
+    )
+    freezer.tick(179 * 60)
+    await refresh(hass, entry)
+    assert hass.states.get(GROUP).state == "heat"
+
+    freezer.tick(61)
+    await refresh(hass, entry)
+    assert hass.states.get(GROUP).state == "cool"
+    assert units.mode(LIVING) == "off"
+    assert units.mode(BEDROOM) == "cool"
+
+    freezer.tick(29 * 60)
+    await refresh(hass, entry)
+    assert hass.states.get(GROUP).state == "cool"
+    freezer.tick(61)
+    await refresh(hass, entry)
+    assert hass.states.get(GROUP).state == "heat"
+    assert units.mode(LIVING) == "heat"
+    freezer.tick(179 * 60)
+    await refresh(hass, entry)
+    assert hass.states.get(GROUP).state == "heat"
+
+
+async def test_stuck_room_keeps_heating_when_nobody_waits(
+    hass: HomeAssistant, units, freezer
+) -> None:
+    """The 3 hour limit never turns a cold room's unit off by itself."""
+    entry = await setup_group(
+        hass, units, living=65.0, bedroom=71.5, living_state="heat"
+    )
+    freezer.tick(10 * 3600)
+    await refresh(hass, entry)
+    assert hass.states.get(GROUP).state == "heat"
+    assert units.mode(LIVING) == "heat"
+
+
 async def test_group_stays_in_mode_for_the_hold(
     hass: HomeAssistant, units, freezer
 ) -> None:

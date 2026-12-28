@@ -23,6 +23,9 @@ FRONTEND_DIR = Path(__file__).parent / "frontend"
 STATIC_URL = f"/{DOMAIN}_frontend"
 STATIC_READY = f"{DOMAIN}_static_ready"
 
+# Remembered on the entry: the main page before this one took its place.
+CONF_REPLACED_PANEL = "replaced_panel"
+
 
 def valid_layout(layout: Any) -> bool:
     """Check the parts the page cannot do without."""
@@ -36,6 +39,41 @@ def valid_layout(layout: Any) -> bool:
 def _file_version() -> str:
     data = (FRONTEND_DIR / "home-dashboard.js").read_bytes()
     return sha256(data).hexdigest()[:10]
+
+
+async def _async_set_main_page(hass: HomeAssistant, path: str | None) -> None:
+    store = await frontend.async_system_store(hass)
+    core = store.data.get("core") or {}
+    await store.async_set_item("core", {**core, "default_panel": path})
+
+
+async def _async_apply_main_page(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Follow the layout's `main` key: open this page first, or stop doing so.
+
+    Only acts when the key changes, so another page picked later in Home
+    Assistant's own settings stays picked.
+    """
+    wanted = bool(entry.options.get(CONF_LAYOUT, {}).get("main"))
+    if wanted and CONF_REPLACED_PANEL not in entry.data:
+        store = await frontend.async_system_store(hass)
+        before = (store.data.get("core") or {}).get("default_panel")
+        await _async_set_main_page(hass, PANEL_PATH)
+        hass.config_entries.async_update_entry(
+            entry, data={**entry.data, CONF_REPLACED_PANEL: before}
+        )
+    elif not wanted and CONF_REPLACED_PANEL in entry.data:
+        await async_restore_main_page(hass, entry)
+        data = {k: v for k, v in entry.data.items() if k != CONF_REPLACED_PANEL}
+        hass.config_entries.async_update_entry(entry, data=data)
+
+
+async def async_restore_main_page(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Bring back the earlier main page, if this one is still in its place."""
+    if CONF_REPLACED_PANEL not in entry.data:
+        return
+    store = await frontend.async_system_store(hass)
+    if (store.data.get("core") or {}).get("default_panel") == PANEL_PATH:
+        await _async_set_main_page(hass, entry.data[CONF_REPLACED_PANEL])
 
 
 async def async_setup_dashboard(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -58,6 +96,7 @@ async def async_setup_dashboard(hass: HomeAssistant, entry: ConfigEntry) -> bool
         config=dict(entry.options.get(CONF_LAYOUT, {})),
         require_admin=False,
     )
+    await _async_apply_main_page(hass, entry)
     entry.async_on_unload(entry.add_update_listener(_async_layout_changed))
     return True
 

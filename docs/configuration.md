@@ -62,7 +62,10 @@ shows, or on the thermostat). Choosing a mode switches running units to it.
    in the order cannot switch the group. After a switch, the group
    stays in heat or cool for the switching time (30 minutes to start). Changing
    a room's target ends that wait.
-5. Paused rooms are left off and ignored when deciding the mode.
+5. A room that has run for 3 hours without reaching its target also lets a lower
+   room choose the mode for a while. If no room asks for the other mode, it just
+   keeps running.
+6. Paused rooms are left off and ignored when deciding the mode.
 
 **Off** — you are in control:
 

@@ -62,6 +62,7 @@ from .coordinator import PriorityClimateCoordinator, PriorityClimateMember
 from .dashboard import (
     CONF_KIND,
     KIND_DASHBOARD,
+    async_restore_main_page,
     async_setup_dashboard,
     async_unload_dashboard,
 )
@@ -227,6 +228,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Delete saved settings when a group is removed."""
     if entry.data.get(CONF_KIND) == KIND_DASHBOARD:
+        await async_restore_main_page(hass, entry)
         return
     await Store(hass, STORAGE_VERSION, f"{STORAGE_KEY}.{entry.entry_id}").async_remove()
 

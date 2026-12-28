@@ -5,6 +5,7 @@ from __future__ import annotations
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from homeassistant.components.frontend import async_system_store
 from homeassistant.config_entries import SOURCE_USER, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
@@ -78,6 +79,39 @@ async def test_edit_layout_and_remove(hass: HomeAssistant, panel) -> None:
 
     await hass.config_entries.async_remove(entry.entry_id)
     assert panel.remove.called
+
+
+async def set_layout(hass: HomeAssistant, entry, layout) -> None:
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    await hass.config_entries.options.async_configure(
+        flow["flow_id"], {"layout": layout}
+    )
+    await hass.async_block_till_done()
+
+
+async def test_main_page(hass: HomeAssistant, panel) -> None:
+    """`main` opens this page first and gives the place back when removed."""
+    store = await async_system_store(hass)
+    await store.async_set_item("core", {"default_panel": "old", "onboarded": "x"})
+    entry = (await add_dashboard(hass))["result"]
+    assert store.data["core"]["default_panel"] == "old"
+
+    main = {**LAYOUT, "main": True}
+    await set_layout(hass, entry, main)
+    assert store.data["core"] == {"default_panel": "home-view", "onboarded": "x"}
+    assert entry.state is ConfigEntryState.LOADED
+
+    # Another page picked later in Home Assistant is respected.
+    await store.async_set_item("core", {"default_panel": "other"})
+    await hass.config_entries.async_reload(entry.entry_id)
+    assert store.data["core"]["default_panel"] == "other"
+    await set_layout(hass, entry, LAYOUT)
+    assert store.data["core"]["default_panel"] == "other"
+
+    await set_layout(hass, entry, main)
+    assert store.data["core"]["default_panel"] == "home-view"
+    await hass.config_entries.async_remove(entry.entry_id)
+    assert store.data["core"]["default_panel"] == "other"
 
 
 async def test_group_form_is_still_there(hass: HomeAssistant) -> None:

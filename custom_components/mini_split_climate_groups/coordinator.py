@@ -32,6 +32,7 @@ from .const import (
     DEFAULT_TARGET_TEMP,
     DEFAULT_TOLERANCE,
     MAX_TARGET_TEMP,
+    MAX_TURN,
     MIN_TARGET_TEMP,
     MODE_COOL,
     MODE_HEAT,
@@ -124,6 +125,8 @@ class PriorityClimateMember:
         self.paused = False
         # When this run first came within tolerance of the target.
         self.finishing_since: Optional[datetime] = None
+        # When this run started; None while the unit is off or satisfied.
+        self.running_since: Optional[datetime] = None
         self.status = STATUS_IDLE
         self._warned_missing_modes = False
         self._warned_no_unit_temp = False
@@ -654,16 +657,19 @@ class PriorityClimateCoordinator(DataUpdateCoordinator):
                 member.evaluate(self.current_mode, self.tolerance, self.hysteresis)
 
     def _track_finishing(self) -> None:
-        """Note when a running room first came close to its target.
+        """Note when a room's run started and first came close to target.
 
-        The clock covers the whole run: drifting out of tolerance and back
+        The second clock covers the whole run: drifting out of tolerance and back
         does not start it again.
         """
         for member in self.members:
             if member.unit_mode != self.current_mode or not member.needs_running:
-                member.finishing_since = None
-            elif member.finishing_since is None and not member.wanted_mode:
-                member.finishing_since = dt_util.utcnow()
+                member.running_since = member.finishing_since = None
+                continue
+            now = dt_util.utcnow()
+            member.running_since = member.running_since or now
+            if not member.wanted_mode:
+                member.finishing_since = member.finishing_since or now
 
     def _decide_mode(self) -> str:
         """The highest-priority room outside its tolerance decides the mode.
@@ -672,8 +678,9 @@ class PriorityClimateCoordinator(DataUpdateCoordinator):
         mode keeps that mode, so lower-priority rooms cannot flip it. So
         does one whose unit is still on its way to target, for up to
         `mode_hold` minutes (a stuck reading must not block the others).
-        After a switch
-        the group stays in its mode for at least `mode_hold` minutes.
+        A room that has run for MAX_TURN without getting there also lets a
+        lower room choose. After a switch the group stays in its mode for at
+        least `mode_hold` minutes.
         """
         for member in self._by_priority():
             if not member.is_available or member.paused:
@@ -683,6 +690,13 @@ class PriorityClimateCoordinator(DataUpdateCoordinator):
                 < timedelta(minutes=self.mode_hold)
             ):
                 return self.current_mode
+            if (
+                member.wanted_mode == self.current_mode
+                and member.running_since
+                and dt_util.utcnow() - member.running_since
+                >= timedelta(minutes=MAX_TURN)
+            ):
+                continue
             if member.wanted_mode:
                 if member.wanted_mode != self.current_mode and self.mode_hold_until:
                     return self.current_mode
@@ -965,7 +979,7 @@ class PriorityClimateCoordinator(DataUpdateCoordinator):
         if temperature != old:
             # The user wants something different now: do not make them wait.
             self._mode_since = None
-            member.finishing_since = None
+            member.running_since = member.finishing_since = None
         _LOGGER.info(
             "[%s] Target changed: %.1f°F -> %.1f°F", member.name, old, temperature
         )

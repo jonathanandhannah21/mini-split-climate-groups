@@ -23,6 +23,8 @@ RESTART_GAP: Final = 1.0
 # Minutes a group stays in heat or cool before it may switch to the other.
 DEFAULT_MODE_HOLD: Final = 30
 MAX_MODE_HOLD: Final = 240
+# Minutes a room may run without reaching target before others get a turn.
+MAX_TURN: Final = 180
 DEFAULT_TARGET_TEMP: Final = 72
 MIN_TARGET_TEMP: Final = 60
 MAX_TARGET_TEMP: Final = 85
