@@ -82,6 +82,59 @@ async def test_handoff_when_first_room_reaches_target(
     assert m["bedroom"]["status"] == "driving"
 
 
+@pytest.mark.parametrize(("mode", "sign"), [("heat", -1), ("cool", 1)])
+async def test_unit_waits_for_the_gap_before_restarting(
+    hass: HomeAssistant, units, mode: str, sign: int
+) -> None:
+    """Runs all the way to target, then stays off until 1° away again."""
+    entry = await setup_group(
+        hass, units, living=74 + sign * 4, bedroom=72.0, living_state=mode
+    )
+    for off_by, expected in (
+        (0.5, mode),
+        (0.2, mode),
+        (0.0, "off"),
+        (0.2, "off"),
+        (0.9, "off"),
+        (1.0, mode),
+        (0.5, mode),
+        (0.0, "off"),
+        (-0.5, "off"),
+    ):
+        units.room("sensor.living_room_temp", 74 + sign * off_by)
+        await refresh(hass, entry)
+        assert units.mode(LIVING) == expected, off_by
+
+
+async def test_raising_target_one_degree_starts_heat(
+    hass: HomeAssistant, units
+) -> None:
+    """The gap does not swallow a one degree change by the user."""
+    entry = await setup_group(
+        hass, units, living=70.0, bedroom=72.0, living_state="heat"
+    )
+    units.room("sensor.living_room_temp", 74.0)
+    await refresh(hass, entry)
+    assert units.mode(LIVING) == "off"
+    await call(
+        hass, "set_target_temperature", member_id="living_room", temperature=75
+    )
+    assert units.mode(LIVING) == "heat"
+
+
+async def test_gap_never_exceeds_tolerance(hass: HomeAssistant, units) -> None:
+    """A tight tolerance still brings the unit back at the tolerance."""
+    await setup_group(
+        hass,
+        units,
+        living=73.4,
+        bedroom=72.0,
+        entry=make_entry(tolerance=0.5),
+    )
+    assert hass.states.get(GROUP).state == "heat"
+    assert units.mode(LIVING) == "heat"
+
+
 async def test_everyone_at_target_holds(hass: HomeAssistant, units) -> None:
     """All rooms satisfied: nothing runs but automation stays on."""
     await setup_group(hass, units, living=74.0, bedroom=72.0)

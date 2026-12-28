@@ -55,7 +55,8 @@ shows, or on the thermostat). Choosing a mode switches running units to it.
 2. Rooms are checked in that order. The first room that is outside its
    tolerance (target ± tolerance) decides the group mode.
 3. Each room's unit runs while the room needs the group mode and turns off
-   once the room is back within hysteresis of its target.
+   once the room is back within hysteresis of its target. It starts again once
+   the room is 1° from target (or at the tolerance, if that is smaller).
 4. Paused rooms are left off and ignored when deciding the mode.
 
 **Off** — you are in control:

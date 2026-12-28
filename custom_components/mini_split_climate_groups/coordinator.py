@@ -35,6 +35,7 @@ from .const import (
     MODE_COOL,
     MODE_HEAT,
     MODES,
+    RESTART_GAP,
     STATUS_AT_TARGET,
     STATUS_DRIVING,
     STATUS_IDLE,
@@ -258,7 +259,9 @@ class PriorityClimateMember:
 
         `wanted_mode` is the mode the room asks for once it drifts outside
         the tolerance window. `is_aligned` says whether the room is
-        satisfied in the current group mode.
+        satisfied in the current group mode. A running unit runs until the
+        target; one that is off waits for the restart gap, so a room sitting
+        at its target does not switch the unit on and off.
         """
         self.wanted_mode = None
         self.wants_mode_change = False
@@ -277,14 +280,12 @@ class PriorityClimateMember:
             self.wanted_mode is not None and self.wanted_mode != group_mode
         )
 
-        if group_mode == MODE_COOL:
-            self.is_aligned = self.current_temp <= (
-                self.current_target_temp + hysteresis
-            )
+        # How far the room is from target in the direction the group can fix.
+        short = delta if group_mode == MODE_COOL else -delta
+        if self.is_on and self.unit_mode == group_mode:
+            self.is_aligned = short <= hysteresis
         else:
-            self.is_aligned = self.current_temp >= (
-                self.current_target_temp - hysteresis
-            )
+            self.is_aligned = short < max(hysteresis, min(RESTART_GAP, tolerance))
 
     @property
     def needs_running(self) -> bool:

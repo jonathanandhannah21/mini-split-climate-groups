@@ -17,6 +17,8 @@ CONF_MEMBER_NAME: Final = "name"
 
 DEFAULT_TOLERANCE: Final = 1.5
 DEFAULT_HYSTERESIS: Final = 0.1
+# A unit that is off starts again only once its room is this far from target.
+RESTART_GAP: Final = 1.0
 DEFAULT_TARGET_TEMP: Final = 72
 MIN_TARGET_TEMP: Final = 60
 MAX_TARGET_TEMP: Final = 85
