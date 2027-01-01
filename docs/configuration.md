@@ -16,6 +16,12 @@ By default, each room's decisions use the unit's own temperature reading
 misleading (for example a unit mounted high on a wall), pick a separate
 temperature sensor and decisions for that room use the sensor instead.
 
+If a room's sensor sends nothing for 2 hours, or is unavailable for 15 minutes,
+the group uses the unit's own reading until the sensor is back. The Home page
+shows a warning on that room meanwhile, and the room's `sensor_problem` is
+`quiet` or `offline`. The 2-hour check counts anything the sensor's device
+reports, and is skipped for sensors without a device, such as helpers.
+
 You can set or clear a room's sensor later: Settings → Devices & Services →
 Mini Split Climate Groups → Configure → **Room temperature source**. The group
 reloads with the new source. Each room's `temp_source` (`unit` or `sensor`)

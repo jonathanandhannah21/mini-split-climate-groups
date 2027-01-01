@@ -94,3 +94,10 @@ ATTR_DRIVING_MEMBER: Final = "driving_member"
 
 STORAGE_VERSION = 1
 STORAGE_KEY = "mini_split_climate_groups_store"
+
+# A room sensor that stops reporting is set aside and the unit's own reading
+# is used until it is back.
+SENSOR_QUIET_AFTER: Final = 2 * 60 * 60
+SENSOR_OFFLINE_AFTER: Final = 15 * 60
+SENSOR_QUIET: Final = "quiet"
+SENSOR_OFFLINE: Final = "offline"

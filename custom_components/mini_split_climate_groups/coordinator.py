@@ -15,13 +15,15 @@ follows. On top of that, automation can be on or off:
 from __future__ import annotations
 
 import logging
+import math
 import re
 from datetime import datetime, time, timedelta
 from typing import Any, Dict, List, Optional
 
 from homeassistant.components.climate import HVACMode
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, State
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
@@ -39,6 +41,10 @@ from .const import (
     MODE_HEAT,
     MODES,
     RESTART_GAP,
+    SENSOR_OFFLINE,
+    SENSOR_OFFLINE_AFTER,
+    SENSOR_QUIET,
+    SENSOR_QUIET_AFTER,
     STATUS_AT_TARGET,
     STATUS_DRIVING,
     STATUS_IDLE,
@@ -135,49 +141,96 @@ class PriorityClimateMember:
         self.status = STATUS_IDLE
         self._warned_missing_modes = False
         self._warned_no_unit_temp = False
+        # Why the room sensor is set aside ("quiet" or "offline"), if it is.
+        self.sensor_problem: Optional[str] = None
+        self._sensor_seen: Optional[datetime] = None
+        self._sensor_ok_at: Optional[datetime] = None
 
     @property
     def temp_source(self) -> str:
         """Where decisions read the room temperature from."""
-        return "sensor" if self.temp_sensor_id else "unit"
+        return "sensor" if self.temp_sensor_id and not self.sensor_problem else "unit"
 
     def update_current_temp(self) -> bool:
-        """Update the room temperature from its sensor or the unit."""
+        """Update the room temperature from its sensor or the unit.
+
+        A sensor that went silent keeps showing its last value, so a room
+        could be heated or cooled on an old number for days. Such a sensor is
+        set aside and the unit's own reading is used until it reports again.
+        """
         if not self.temp_sensor_id:
             return self._update_temp_from_unit()
 
-        temp_state = self.hass.states.get(self.temp_sensor_id)
-
-        if temp_state is None:
-            _LOGGER.error(
-                "[%s] Temperature sensor not found: %s",
-                self.name,
-                self.temp_sensor_id,
-            )
-            return False
-
-        if temp_state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
-            _LOGGER.warning(
-                "[%s] Temperature sensor unavailable (state: %s). "
-                "Using last known value %s.",
-                self.name,
-                temp_state.state,
-                self.current_temp,
-            )
-            return False
-
+        now = dt_util.utcnow()
+        state = self.hass.states.get(self.temp_sensor_id)
         try:
-            self.current_temp = float(temp_state.state)
-            return True
-        except (ValueError, TypeError) as err:
-            _LOGGER.error(
-                "[%s] Invalid temperature value '%s' from sensor %s: %s",
-                self.name,
-                temp_state.state,
-                self.temp_sensor_id,
-                err,
-            )
+            value = float(state.state) if state is not None else None
+        except ValueError:
+            value = None
+        if value is not None and not math.isfinite(value):
+            value = None
+
+        if value is not None:
+            seen = self._sensor_last_seen(state)
+            self._sensor_ok_at = now
+            if seen is None or now - seen <= timedelta(seconds=SENSOR_QUIET_AFTER):
+                self._sensor_seen = seen or now
+                self._set_sensor_problem(None)
+                self.current_temp = value
+                return True
+            self._sensor_seen = seen
+            self._set_sensor_problem(SENSOR_QUIET)
+            return self._update_temp_from_unit()
+
+        # Short gaps are normal, for example while Home Assistant starts.
+        if self._sensor_ok_at is None:
+            self._sensor_ok_at = now
+        if self.sensor_problem is None and now - self._sensor_ok_at < timedelta(
+            seconds=SENSOR_OFFLINE_AFTER
+        ):
             return False
+        if self._sensor_seen is None:
+            self._sensor_seen = self._sensor_ok_at
+        self._set_sensor_problem(SENSOR_OFFLINE)
+        return self._update_temp_from_unit()
+
+    def _sensor_last_seen(self, state: State) -> Optional[datetime]:
+        """When the sensor's device last reported anything.
+
+        A steady room repeats the same temperature, which some integrations
+        do not pass on, so humidity and battery reports count as well. None
+        for sensors without a device, such as helpers: they only change when
+        their source does, so silence says nothing about them.
+        """
+        registry = er.async_get(self.hass)
+        entry = registry.async_get(state.entity_id)
+        if entry is None or entry.device_id is None:
+            return None
+        seen = state.last_reported
+        for other in er.async_entries_for_device(registry, entry.device_id):
+            other_state = self.hass.states.get(other.entity_id)
+            if (
+                other.domain == "sensor"
+                and other_state is not None
+                and other_state.state not in (STATE_UNAVAILABLE, STATE_UNKNOWN)
+            ):
+                seen = max(seen, other_state.last_reported)
+        return seen
+
+    def _set_sensor_problem(self, problem: Optional[str]) -> None:
+        """Remember and log a change in whether the sensor can be trusted."""
+        if problem and not self.sensor_problem:
+            _LOGGER.warning(
+                "[%s] %s is %s (last heard %s). Using the unit's own reading "
+                "until it reports again.",
+                self.name,
+                self.temp_sensor_id,
+                problem,
+                self._sensor_seen,
+            )
+        elif self.sensor_problem and not problem:
+            _LOGGER.info("[%s] %s is reporting again", self.name, self.temp_sensor_id)
+        self.sensor_problem = problem
 
     def _update_temp_from_unit(self) -> bool:
         """Use the unit's own current_temperature reading."""
@@ -417,6 +470,12 @@ class PriorityClimateMember:
             "climate_entity": self.climate_entity_id,
             "temp_sensor": self.temp_sensor_id,
             "temp_source": self.temp_source,
+            "sensor_problem": self.sensor_problem,
+            "sensor_last_seen": (
+                self._sensor_seen.isoformat()
+                if self.sensor_problem and self._sensor_seen
+                else None
+            ),
             "current_temp": (
                 round(self.current_temp, 1) if self.current_temp is not None else None
             ),
