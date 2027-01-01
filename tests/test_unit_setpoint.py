@@ -32,7 +32,7 @@ async def test_heating_setpoint_makes_up_for_a_warm_unit(
     units.add(LIVING, "off", current=73)
     entry = await setup_group(hass, units, living=68.0, bedroom=72.0)
     assert units.mode(LIVING) == "heat"
-    assert units.setpoint(LIVING) == 80  # 74 + 5 + 1
+    assert units.setpoint(LIVING) == 79  # 74 + 5
 
     # Unchanged readings send nothing new.
     count = len(sent(units))
@@ -51,9 +51,9 @@ async def test_setpoint_stays_within_the_units_limits(
 ) -> None:
     units.add(LIVING, "off", current=73)
     entry = await setup_group(hass, units, living=68.0, bedroom=72.0)
-    limits(hass, 61, 79)
+    limits(hass, 61, 77)
     await refresh(hass, entry)
-    assert units.setpoint(LIVING) == 79
+    assert units.setpoint(LIVING) == 77
 
 
 async def test_cooling_setpoint_makes_up_for_a_cold_unit(
@@ -62,7 +62,7 @@ async def test_cooling_setpoint_makes_up_for_a_cold_unit(
     units.add(LIVING, "off", current=75)
     await setup_group(hass, units, living=80.0, bedroom=72.0)
     assert units.mode(LIVING) == "cool"
-    assert units.setpoint(LIVING) == 68  # 74 - 5 - 1
+    assert units.setpoint(LIVING) == 69  # 74 - 5
 
 
 async def test_unit_reading_rooms_use_the_plain_target(
@@ -81,14 +81,14 @@ async def test_unit_reading_below_the_sensor_never_lowers_heat(
 ) -> None:
     units.add(LIVING, "off", current=60)
     await setup_group(hass, units, living=68.0, bedroom=72.0)
-    assert units.setpoint(LIVING) == 75
+    assert units.setpoint(LIVING) == 74
 
 
 async def test_new_target_and_manual_control(hass: HomeAssistant, units) -> None:
     units.add(LIVING, "off", current=73)
     await setup_group(hass, units, living=68.0, bedroom=72.0)
     await call(hass, "set_target_temperature", member_id="living_room", temperature=76)
-    assert units.setpoint(LIVING) == 82
+    assert units.setpoint(LIVING) == 81
     await hass.services.async_call(
         "switch", "turn_off", {"entity_id": SWITCH}, blocking=True
     )
@@ -108,7 +108,7 @@ async def test_slow_unit_is_not_sent_the_same_setpoint_over_and_over(
     for _ in range(4):
         freezer.tick(60)
         await refresh(hass, entry)
-    assert sent(units) == [80]
+    assert sent(units) == [79]
     freezer.tick(120)
     await refresh(hass, entry)
-    assert sent(units) == [80, 80]
+    assert sent(units) == [79, 79]

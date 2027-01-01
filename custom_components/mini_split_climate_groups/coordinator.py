@@ -466,9 +466,9 @@ class PriorityClimateMember:
         """Keep a running unit's own thermostat from stopping it too early.
 
         The unit stops by its own reading, which is often several degrees off
-        from the room's sensor. Its setpoint is moved by that difference (and
-        one degree more), never past what the unit accepts. Without a sensor
-        it is simply the room's target.
+        from the room's sensor. Its setpoint is moved by that difference, never
+        past what the unit accepts. Without a sensor, or when the unit's
+        reading would not stop it early, it is simply the room's target.
         """
         state = self.hass.states.get(self.climate_entity_id)
         if state is None or not self.is_on or self.unit_mode != mode:
@@ -482,9 +482,9 @@ class PriorityClimateMember:
         ):
             off_by = unit_temp - self.current_temp
             if mode == MODE_HEAT:
-                wanted = math.ceil(target + max(off_by, 0) + 1)
+                wanted = math.ceil(target + max(off_by, 0))
             else:
-                wanted = math.floor(target + min(off_by, 0) - 1)
+                wanted = math.floor(target + min(off_by, 0))
         low = _number(state.attributes.get("min_temp"))
         high = _number(state.attributes.get("max_temp"))
         if high is not None:
