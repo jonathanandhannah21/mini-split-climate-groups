@@ -137,3 +137,25 @@ async def test_set_in_options(hass: HomeAssistant, units) -> None:
     assert m["living_room"]["steady"] is True
     assert m["living_room"]["restart_gap"] == 1
     assert m["bedroom"]["steady"] is False
+
+
+async def test_just_past_target_keeps_working(
+    hass: HomeAssistant, units, freezer
+) -> None:
+    """A hair past target is no reason to stop; half a degree eases once."""
+    units.add(LIVING, "off", current=69)
+    entry = await setup_group(
+        hass, units, living=70.0, bedroom=72.0, entry=steady_entry()
+    )
+    await step(hass, entry, units, freezer, 74.1, 73)
+    assert units.setpoint(LIVING) == 73
+    await step(hass, entry, units, freezer, 74.6, 73)
+    assert units.setpoint(LIVING) == 72
+    # Its reading drops while it eases: the setpoint does not chase it.
+    for reading in (72, 71, 70):
+        await step(hass, entry, units, freezer, 74.6, reading)
+        assert units.setpoint(LIVING) == 72
+    # Back near target it follows the room again.
+    await step(hass, entry, units, freezer, 74.1, 71)
+    assert units.setpoint(LIVING) == 71
+    assert units.mode(LIVING) == "heat"

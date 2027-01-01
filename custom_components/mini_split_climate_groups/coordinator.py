@@ -41,6 +41,7 @@ from .const import (
     MODE_HEAT,
     MODES,
     RESTART_GAP,
+    STEADY_EASE,
     STEADY_OVER,
     SENSOR_OFFLINE,
     SENSOR_OFFLINE_AFTER,
@@ -161,6 +162,8 @@ class PriorityClimateMember:
         self._setpoint_sent: Optional[float] = None
         self._setpoint_sent_at: Optional[datetime] = None
         self._setpoint_shifted = False
+        # A steady room past its target: the setpoint chosen when that began.
+        self._eased_to: Optional[float] = None
 
     @property
     def temp_source(self) -> str:
@@ -471,13 +474,14 @@ class PriorityClimateMember:
         self.is_on = False
         self.unit_mode = None
         self.on_since = None
+        self._eased_to = None
         _LOGGER.info("[%s] Turned OFF. Reason: %s", self.name, reason or "requested")
         return True
 
     async def async_push_setpoint(self) -> None:
         """Copy the room's target to the unit's own thermostat."""
         await self._async_send_setpoint(self.current_target_temp)
-        self._setpoint_sent = self._setpoint_sent_at = None
+        self._setpoint_sent = self._setpoint_sent_at = self._eased_to = None
         self._setpoint_shifted = False
 
     async def async_keep_unit_working(self, mode: str) -> None:
@@ -503,12 +507,23 @@ class PriorityClimateMember:
         ):
             off_by = unit_temp - self.current_temp
             if self.steady:
-                # Round towards more output while short, towards less after.
-                short = target - self.current_temp
-                up = (short > 0) if mode == MODE_HEAT else (short >= 0)
+                past = self.current_temp - target
+                if mode == MODE_COOL:
+                    past = -past
+                easing = past >= STEADY_EASE
+                # Round towards more output until the room is clearly past it.
+                up = easing == (mode == MODE_COOL)
                 wanted = (math.ceil if up else math.floor)(
                     round(target + off_by, 2)
                 )
+                # An easing unit's reading falls back at once. Following it
+                # would hold the unit off until the room is short again.
+                if not easing:
+                    self._eased_to = None
+                elif self._eased_to is None:
+                    self._eased_to = wanted
+                else:
+                    wanted = self._eased_to
             elif mode == MODE_HEAT:
                 wanted = math.ceil(target + max(off_by, 0))
             else:
@@ -1199,7 +1214,7 @@ class PriorityClimateCoordinator(DataUpdateCoordinator):
             self._mode_since = None
             member.running_since = member.finishing_since = None
             member.on_since = None
-            member._setpoint_sent_at = None
+            member._setpoint_sent_at = member._eased_to = None
         _LOGGER.info(
             "[%s] Target changed: %.1f°F -> %.1f°F", member.name, old, temperature
         )
