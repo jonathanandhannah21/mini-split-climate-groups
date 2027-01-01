@@ -16,6 +16,7 @@ from homeassistant.data_entry_flow import FlowResult
 from homeassistant.helpers import selector
 
 from .const import (
+    CONF_STEADY,
     DOMAIN,
     CONF_MEMBERS,
     CONF_CLIMATE_ENTITY,
@@ -458,6 +459,9 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
                         CONF_RESTART_GAP: user_input.get(
                             CONF_RESTART_GAP, m.get(CONF_RESTART_GAP, RESTART_GAP)
                         ),
+                        CONF_STEADY: user_input.get(
+                            CONF_STEADY, m.get(CONF_STEADY, False)
+                        ),
                     }
                     if m["id"] == member["id"]
                     else m
@@ -489,6 +493,9 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
                             unit_of_measurement="°F",
                         )
                     ),
+                    vol.Optional(
+                        CONF_STEADY, default=member.get(CONF_STEADY, False)
+                    ): selector.BooleanSelector(),
                 }
             ),
             description_placeholders={

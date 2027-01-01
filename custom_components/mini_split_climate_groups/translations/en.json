@@ -82,7 +82,8 @@
         "description": "Pick a sensor to base {room}'s decisions on it, or clear the field to use the unit's own reading.",
         "data": {
           "temp_sensor": "Separate temperature sensor (optional)",
-          "restart_gap": "Restart gap (degrees from target before the unit starts again)"
+          "restart_gap": "Restart gap (degrees from target before the unit starts again)",
+          "steady": "Run steadily: stay on at target and ease down, instead of turning off"
         }
       },
       "layout": {

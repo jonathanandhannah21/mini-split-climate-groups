@@ -33,6 +33,7 @@ from .const import (
     CONF_MIN_RUN,
     CONF_MODE_HOLD,
     CONF_RESTART_GAP,
+    CONF_STEADY,
     CONF_MEMBER_NAME,
     CONF_MEMBERS,
     CONF_TARGET_TEMP,
@@ -185,6 +186,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 CONF_TARGET_TEMP, DEFAULT_TARGET_TEMP
             ),
             restart_gap=member_config.get(CONF_RESTART_GAP, RESTART_GAP),
+            steady=member_config.get(CONF_STEADY, False),
         )
         for member_config in entry.data.get(CONF_MEMBERS, [])
     ]
@@ -220,11 +222,13 @@ async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> Non
         m["id"]: (
             m.get(CONF_TEMP_SENSOR) or None,
             float(m.get(CONF_RESTART_GAP, RESTART_GAP)),
+            bool(m.get(CONF_STEADY, False)),
         )
         for m in entry.data.get(CONF_MEMBERS, [])
     }
     running = {
-        m.member_id: (m.temp_sensor_id, m.restart_gap) for m in coordinator.members
+        m.member_id: (m.temp_sensor_id, m.restart_gap, m.steady)
+        for m in coordinator.members
     }
     if configured != running:
         # A room's own settings changed: rebuild the group.

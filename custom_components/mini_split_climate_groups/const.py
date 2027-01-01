@@ -13,6 +13,7 @@ CONF_HYSTERESIS: Final = "hysteresis"
 CONF_MODE_HOLD: Final = "mode_hold"
 CONF_MIN_RUN: Final = "min_run"
 CONF_RESTART_GAP: Final = "restart_gap"
+CONF_STEADY: Final = "steady"
 CONF_PRIORITY_SCHEDULE: Final = "priority_schedule"
 CONF_CURRENT_PRIORITY: Final = "current_priority"
 CONF_ADD_ANOTHER: Final = "add_another"
@@ -24,6 +25,8 @@ DEFAULT_HYSTERESIS: Final = 0.1
 # Rooms can have their own value.
 RESTART_GAP: Final = 1.0
 MAX_RESTART_GAP: Final = 5.0
+# A steady room keeps its unit on at target, until it is this far past it.
+STEADY_OVER: Final = 1.0
 # Minutes a unit stays on once it has started.
 DEFAULT_MIN_RUN: Final = 10
 MAX_MIN_RUN: Final = 60

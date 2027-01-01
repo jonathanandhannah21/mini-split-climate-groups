@@ -313,7 +313,7 @@ class HomeDashboard extends HTMLElement {
     else if (a.automation && a.mode_lock && !running && (a.mode_lock === 'heat' ? now > target + 1 : now < target - 1)) [state, text] = ['ok', a.mode_lock === 'heat' ? 'Warm enough' : 'Cool enough'];
     else if (running) {
       const busy = mode === 'heat' ? now < target : mode === 'cool' ? now > target : true;
-      [state, text] = busy ? ['run', { heat: 'Heating', cool: 'Cooling' }[mode] || 'On'] : ['ok', { heat: 'On heat, warm enough', cool: 'On cool, cool enough' }[mode] || 'On'];
+      [state, text] = busy ? ['run', { heat: 'Heating', cool: 'Cooling' }[mode] || 'On'] : m.steady && a.automation ? ['ok', 'Holding steady'] : ['ok', { heat: 'On heat, warm enough', cool: 'On cool, cool enough' }[mode] || 'On'];
     } else if (!a.automation) [state, text] = ['off', 'Off'];
     return { now, target, state, text, mode, on: running, wants: m.wanted_mode, group: g.entity_id, id: m.id, standby: a.standby, entity: m.climate_entity, sensor: m.temp_sensor, lost: m.sensor_problem ? { kind: m.sensor_problem, since: m.sensor_last_seen } : null };
   }

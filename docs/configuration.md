@@ -110,6 +110,12 @@ All of these are available from the card's settings button, and as services:
   the group's options.
 - **Restart gap** — how far one room drifts from its target before its unit starts
   again. Set it per room in the group's options.
+- **Run steadily** (`steady`) — keeps one room's unit on at its target, so it can
+  ease down to a low, even output instead of stopping and starting at full power.
+  The unit's own setpoint then follows the difference between its reading and the
+  room's sensor in both directions. It turns off once the room is more than 1°
+  past the target, or when the group switches mode. Off by default; set it per
+  room in the group's options.
 - **Default priority** — the order used whenever no schedule is active.
 - **Schedules** — a name, start and end time, days, and a priority order. An end
   time earlier than the start runs overnight and belongs to the day it starts

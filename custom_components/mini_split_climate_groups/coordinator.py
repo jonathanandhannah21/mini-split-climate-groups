@@ -41,6 +41,7 @@ from .const import (
     MODE_HEAT,
     MODES,
     RESTART_GAP,
+    STEADY_OVER,
     SENSOR_OFFLINE,
     SENSOR_OFFLINE_AFTER,
     SENSOR_QUIET,
@@ -119,6 +120,7 @@ class PriorityClimateMember:
         temp_sensor_id: Optional[str],
         default_target_temp: float,
         restart_gap: float = RESTART_GAP,
+        steady: bool = False,
     ) -> None:
         """Initialize the member."""
         self.hass = hass
@@ -128,6 +130,7 @@ class PriorityClimateMember:
         self.temp_sensor_id = temp_sensor_id or None
         self.default_target_temp = float(default_target_temp)
         self.restart_gap = float(restart_gap)
+        self.steady = bool(steady)
 
         # Runtime state
         self.current_target_temp = float(default_target_temp)
@@ -389,6 +392,21 @@ class PriorityClimateMember:
             return False
         return dt_util.utcnow() - self.on_since < timedelta(minutes=min_run)
 
+    def can_hold(self, mode: str, tolerance: float) -> bool:
+        """True while a steady room's unit should stay on at its target.
+
+        Turning a unit off at target makes every run begin at full power. A
+        steady room lets the unit ease down instead, and only stops it once the
+        room is clearly past the target.
+        """
+        if not self.steady or not self.is_on or self.unit_mode != mode:
+            return False
+        if self.current_temp is None:
+            return False
+        delta = self.current_temp - self.current_target_temp
+        past = delta if mode == MODE_HEAT else -delta
+        return past <= min(STEADY_OVER, tolerance)
+
     async def async_run_in_mode(self, mode: str, reason: str = "") -> bool:
         """Turn the unit on in the given mode (or switch a running unit)."""
         if not self.is_available:
@@ -469,6 +487,9 @@ class PriorityClimateMember:
         from the room's sensor. Its setpoint is moved by that difference, never
         past what the unit accepts. Without a sensor, or when the unit's
         reading would not stop it early, it is simply the room's target.
+
+        In a steady room the setpoint follows the difference both ways, so the
+        unit sees the gap the room really has and slows down as it closes.
         """
         state = self.hass.states.get(self.climate_entity_id)
         if state is None or not self.is_on or self.unit_mode != mode:
@@ -481,7 +502,14 @@ class PriorityClimateMember:
             and self.current_temp is not None
         ):
             off_by = unit_temp - self.current_temp
-            if mode == MODE_HEAT:
+            if self.steady:
+                # Round towards more output while short, towards less after.
+                short = target - self.current_temp
+                up = (short > 0) if mode == MODE_HEAT else (short >= 0)
+                wanted = (math.ceil if up else math.floor)(
+                    round(target + off_by, 2)
+                )
+            elif mode == MODE_HEAT:
                 wanted = math.ceil(target + max(off_by, 0))
             else:
                 wanted = math.floor(target + min(off_by, 0))
@@ -497,6 +525,12 @@ class PriorityClimateMember:
         if current is not None and abs(current - wanted) < 1:
             return
         now = dt_util.utcnow()
+        if (
+            self.steady
+            and self._setpoint_sent_at is not None
+            and now - self._setpoint_sent_at < timedelta(minutes=2)
+        ):
+            return  # Let the unit's reading settle between small steps.
         if (
             self._setpoint_sent == wanted
             and self._setpoint_sent_at is not None
@@ -556,6 +590,7 @@ class PriorityClimateMember:
             "is_available": self.is_available,
             "paused": self.paused,
             "restart_gap": self.restart_gap,
+            "steady": self.steady,
             "status": self.status,
         }
 
@@ -927,6 +962,8 @@ class PriorityClimateCoordinator(DataUpdateCoordinator):
                         f"{member.current_target_temp}°F",
                     )
                 await member.async_keep_unit_working(mode)
+            elif member.can_hold(mode, self.tolerance):
+                await member.async_keep_unit_working(mode)
             elif member.is_on:
                 if member.must_keep_running(mode, self.min_run, self.tolerance):
                     continue
@@ -1162,6 +1199,7 @@ class PriorityClimateCoordinator(DataUpdateCoordinator):
             self._mode_since = None
             member.running_since = member.finishing_since = None
             member.on_since = None
+            member._setpoint_sent_at = None
         _LOGGER.info(
             "[%s] Target changed: %.1f°F -> %.1f°F", member.name, old, temperature
         )
