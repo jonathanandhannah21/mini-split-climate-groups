@@ -595,8 +595,10 @@ async def test_room_targets_are_independent(hass: HomeAssistant, units) -> None:
     m = members(hass)
     assert m["bedroom"]["target_temp"] == 69
     assert m["living_room"]["target_temp"] == 74
-    # Automation keeps the unit's own setpoint untouched.
-    assert units.setpoint(BEDROOM) == 72
+    # The unit now runs for the new target, so its own setpoint follows.
+    assert units.mode(BEDROOM) == "cool"
+    assert units.setpoint(BEDROOM) == 69
+    assert units.setpoint(LIVING) == 72
 
 
 async def test_group_has_no_shared_target(hass: HomeAssistant, units) -> None:

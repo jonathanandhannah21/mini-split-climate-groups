@@ -22,6 +22,13 @@ shows a warning on that room meanwhile, and the room's `sensor_problem` is
 `quiet` or `offline`. The 2-hour check counts anything the sensor's device
 reports, and is skipped for sensors without a device, such as helpers.
 
+A unit stops by its own reading, which can differ from the sensor by several
+degrees. While automation runs a unit for a room with a sensor, its own setpoint
+is therefore moved by that difference, within the unit's limits, so the unit's
+app or remote can show a higher (heat) or lower (cool) number than the room's
+target. The real target is put back when the unit is turned off or automation
+ends.
+
 You can set or clear a room's sensor later: Settings → Devices & Services →
 Mini Split Climate Groups → Configure → **Room temperature source**. The group
 reloads with the new source. Each room's `temp_source` (`unit` or `sensor`)

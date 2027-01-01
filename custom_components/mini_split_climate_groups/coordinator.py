@@ -72,6 +72,15 @@ def parse_time(value: str) -> time:
     return time(int(match.group(1)), int(match.group(2)))
 
 
+def _number(value: Any) -> Optional[float]:
+    """Return a finite number, or None."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+
 def schedule_is_active(schedule: Dict[str, Any], now: datetime) -> bool:
     """Return True if a schedule applies at the given local time.
 
@@ -145,6 +154,10 @@ class PriorityClimateMember:
         self.sensor_problem: Optional[str] = None
         self._sensor_seen: Optional[datetime] = None
         self._sensor_ok_at: Optional[datetime] = None
+        # The unit's own thermostat while automation runs it.
+        self._setpoint_sent: Optional[float] = None
+        self._setpoint_sent_at: Optional[datetime] = None
+        self._setpoint_shifted = False
 
     @property
     def temp_source(self) -> str:
@@ -422,6 +435,9 @@ class PriorityClimateMember:
         """Turn the unit off."""
         if not self.is_available or not self.is_on:
             return False
+        if self._setpoint_shifted:
+            # Whoever turns it on next by remote gets the room's real target.
+            await self.async_push_setpoint()
 
         try:
             await self.hass.services.async_call(
@@ -442,6 +458,56 @@ class PriorityClimateMember:
 
     async def async_push_setpoint(self) -> None:
         """Copy the room's target to the unit's own thermostat."""
+        await self._async_send_setpoint(self.current_target_temp)
+        self._setpoint_sent = self._setpoint_sent_at = None
+        self._setpoint_shifted = False
+
+    async def async_keep_unit_working(self, mode: str) -> None:
+        """Keep a running unit's own thermostat from stopping it too early.
+
+        The unit stops by its own reading, which is often several degrees off
+        from the room's sensor. Its setpoint is moved by that difference (and
+        one degree more), never past what the unit accepts. Without a sensor
+        it is simply the room's target.
+        """
+        state = self.hass.states.get(self.climate_entity_id)
+        if state is None or not self.is_on or self.unit_mode != mode:
+            return
+        target = wanted = self.current_target_temp
+        unit_temp = _number(state.attributes.get("current_temperature"))
+        if (
+            self.temp_source == "sensor"
+            and unit_temp is not None
+            and self.current_temp is not None
+        ):
+            off_by = unit_temp - self.current_temp
+            if mode == MODE_HEAT:
+                wanted = math.ceil(target + max(off_by, 0) + 1)
+            else:
+                wanted = math.floor(target + min(off_by, 0) - 1)
+        low = _number(state.attributes.get("min_temp"))
+        high = _number(state.attributes.get("max_temp"))
+        if high is not None:
+            wanted = min(wanted, high)
+        if low is not None:
+            wanted = max(wanted, low)
+        self._setpoint_shifted = wanted != target
+
+        current = _number(state.attributes.get("temperature"))
+        if current is not None and abs(current - wanted) < 1:
+            return
+        now = dt_util.utcnow()
+        if (
+            self._setpoint_sent == wanted
+            and self._setpoint_sent_at is not None
+            and now - self._setpoint_sent_at < timedelta(minutes=5)
+        ):
+            return  # Some units take a while to show a new setpoint.
+        self._setpoint_sent, self._setpoint_sent_at = wanted, now
+        await self._async_send_setpoint(wanted)
+
+    async def _async_send_setpoint(self, temperature: float) -> None:
+        """Set the unit's own thermostat."""
         if not self.is_available:
             return
         try:
@@ -450,7 +516,7 @@ class PriorityClimateMember:
                 "set_temperature",
                 {
                     "entity_id": self.climate_entity_id,
-                    "temperature": self.current_target_temp,
+                    "temperature": temperature,
                 },
                 blocking=True,
             )
@@ -458,7 +524,7 @@ class PriorityClimateMember:
             _LOGGER.warning(
                 "[%s] Could not set unit setpoint to %.1f°F: %s",
                 self.name,
-                self.current_target_temp,
+                temperature,
                 err,
             )
 
@@ -860,6 +926,7 @@ class PriorityClimateCoordinator(DataUpdateCoordinator):
                         f"{member.current_temp}°F vs target "
                         f"{member.current_target_temp}°F",
                     )
+                await member.async_keep_unit_working(mode)
             elif member.is_on:
                 if member.must_keep_running(mode, self.min_run, self.tolerance):
                     continue
